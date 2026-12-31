@@ -16,6 +16,9 @@ struct Mon
     bool shiny = false, egg = false, empty = true;
 };
 
+namespace pksm { class PKX; class Sav; }
+Mon describe(const pksm::PKX&);
+
 struct SaveView
 {
     std::string game, generation, trainer; // game is empty when the save does not say which one it is
@@ -29,6 +32,9 @@ struct SaveView
     virtual std::string boxName(int box) const = 0;
     virtual Mon mon(int box, int slot) const = 0;
 
-    // Takes a private copy of the file. Nothing here can write one back.
+    virtual pksm::Sav* core() { return nullptr; } // null when this game can only be viewed
+    std::vector<uint8_t> exportFile(); // the whole file with its changes, ready to write. Needs core()
+    std::vector<uint8_t> header;       // anything in front of the save itself, kept as it was
+    // Works on a private copy of the file.
     static std::unique_ptr<SaveView> open(const std::vector<uint8_t>& file, std::string& error);
 };

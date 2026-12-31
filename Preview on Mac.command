@@ -1,6 +1,6 @@
 #!/bin/bash
 # Double-click to run PKSM in a window on this Mac. The log is saved to preview-log.txt.
-# It opens copies of saves from the "saves" folder and never changes them.
+# It opens saves from the "saves" folder. Put copies there, because choosing Save changes them.
 cd "$(dirname "$0")" || exit 1
 if [ "$(id -u)" = 0 ]; then echo "Please double-click this file instead of using sudo."; exit 1; fi
 exec > >(tee preview-log.txt) 2>&1
@@ -24,5 +24,5 @@ P=(); [ -n "$BREW" ] && P=(-DCMAKE_PREFIX_PATH="$("$BREW" --prefix)")
 cmake -S . -B build-mac "${P[@]}" && cmake --build build-mac --target pksm -j "$(sysctl -n hw.ncpu 2>/dev/null || echo 4)" \
   || finish "PREVIEW DIDN'T BUILD. Tell Claude, and it can read preview-log.txt." 1
 mkdir -p saves; ln -sfn ../../saves build-mac/run/saves
-echo; echo "Opening PKSM. Arrows move, Return is A, Esc is B, Q and W are L and R. Clicks work as taps."
+echo; echo "Opening PKSM. Arrows move, Return is A, Esc is B, X and Y are X and Y, Q and W are L and R. Clicks work as taps."
 (cd build-mac/run && ./pksm); finish "PKSM closed (code $?)." 0
