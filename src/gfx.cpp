@@ -1,6 +1,7 @@
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG // the icons of Switch games
 #define STBI_NO_STDIO
 #include "gfx.hpp"
 #include "stb_image.h"
@@ -117,23 +118,28 @@ bool Gfx::openArt(const std::string& file)
     }
     return true;
 }
+Gfx::Pic Gfx::picture(const std::vector<uint8_t>& d)
+{
+    Pic p{nullptr, 0, 0, 0}; int c;
+    if (!stbi_info_from_memory(d.data(), d.size(), &p.w, &p.h, &c) || p.w > 2048 || p.h > 2048) return p;
+    if (uint8_t* px = stbi_load_from_memory(d.data(), d.size(), &p.w, &p.h, &c, 4))
+    {
+        if ((p.t = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, p.w, p.h)))
+        { SDL_UpdateTexture(p.t, nullptr, px, p.w * 4); SDL_SetTextureBlendMode(p.t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(p.t, SDL_ScaleModeLinear); }
+        stbi_image_free(px);
+    }
+    return p;
+}
+bool Gfx::add(const std::string& name, const std::vector<uint8_t>& d) { if (Pic p = picture(d); p.t) { added[name] = p; return true; } return false; }
 bool Gfx::image(const std::string& name, Rect b, float maxZoom)
 {
-    auto it = pics.find(name);
-    if (it == pics.end())
+    auto it = added.find(name); const bool own = it != added.end(); if (!own) it = pics.find(name);
+    if (!own && it == pics.end())
     {
         auto e = index.find(name); if (e == index.end() || e->second.second > 0x400000) return false;
         Pic p{nullptr, 0, 0, 0};
         std::vector<uint8_t> d(e->second.second);
-        if (fseek(art, e->second.first, SEEK_SET) == 0 && fread(d.data(), 1, d.size(), art) == d.size())
-        {
-            int c; if (uint8_t* px = stbi_load_from_memory(d.data(), d.size(), &p.w, &p.h, &c, 4))
-            {
-                if ((p.t = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, p.w, p.h)))
-                { SDL_UpdateTexture(p.t, nullptr, px, p.w * 4); SDL_SetTextureBlendMode(p.t, SDL_BLENDMODE_BLEND); SDL_SetTextureScaleMode(p.t, SDL_ScaleModeLinear); }
-                stbi_image_free(px);
-            }
-        }
+        if (fseek(art, e->second.first, SEEK_SET) == 0 && fread(d.data(), 1, d.size(), art) == d.size()) p = picture(d);
         if (pics.size() >= 160)
         {
             auto old = std::min_element(pics.begin(), pics.end(), [](auto& x, auto& y) { return x.second.used < y.second.used; });

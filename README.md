@@ -14,9 +14,10 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.8)
+## What works (0.8.1)
 
 - Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
+- Each game's HOME Menu icon, or your own picture from `/switch/pksm/icons`, named after the save, such as `Black 2.png`
 - Storage: your party and boxes beside a bank. Move, copy, release, swap boxes, pick up several at once (ZL), filter (ZR), sort, and save a Pokémon to a file
 - Banks: as many as you like, up to 500 boxes each, with names for banks and their boxes
 - Bringing Pokémon from one game into another, where PKSM-Core knows the way. PKSM asks first

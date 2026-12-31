@@ -35,3 +35,8 @@ std::vector<BackupFile> platform::backups(const SaveEntry& s)
     std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.label > b.label; });
     return v;
 }
+bool platform::icon(const SaveEntry& s, std::vector<uint8_t>& out)
+{
+    for (const char* end : {".png", ".jpg", ".jpeg"}) if (readFile(dataFolder() + "icons/" + s.title + end, out)) return true;
+    return gameIcon(s, out);
+}

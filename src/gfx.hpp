@@ -32,12 +32,15 @@ public:
     // Artwork from art.pak. Fits it inside the box, centred; false if there is no such picture.
     bool image(const std::string& name, Rect box, float maxZoom = 9);
     bool openArt(const std::string& file);
+    bool add(const std::string& name, const std::vector<uint8_t>& file); // a picture from somewhere else, such as a game's icon. Kept until PKSM closes
     float width(const std::string&, float size, bool bold);
 
 private:
     struct Tex { SDL_Texture* t; float w, h; std::list<std::string>::iterator use; };
     void fan(const std::vector<SDL_FPoint>&, Col top, Col bottom, float y0, float y1);
     struct Pic { SDL_Texture* t; int w, h; uint64_t used; };
+    Pic picture(const std::vector<uint8_t>& file);
+    std::map<std::string, Pic> added;
     FILE* art = nullptr;
     std::map<std::string, std::pair<uint32_t, uint32_t>> index;
     std::map<std::string, Pic> pics;
