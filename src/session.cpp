@@ -204,6 +204,8 @@ int Session::maxPP(const PKX& pk, int i)
     const int base = k == "pk3" ? from(PP_3) : k == "pb7" ? from(PP_7B) : k == "pk8" ? from(PP_8) : k == "pa8" ? from(PP_8A) : k == "pk9" ? from(PP_9) : from(PP_9A);
     return base * (k == "pa8" ? 5 : 5 + pk.PPUp(u8(i))) / 5;
 }
+// Z-A keeps a PP value even in an empty move slot, so empty slots get what the game's own list says.
+void Session::fixMoves(PKX& pk) { pk.fixMoves(); for (int i = 0; i < 4; i++) if (pk.move(u8(i)) == Move::None) pk.PP(u8(i), u8(maxPP(pk, i))); }
 void Session::healPP(PKX& pk) { for (int i = 0; i < 4; i++) pk.PP(u8(i), u8(maxPP(pk, i))); }
 void Session::setNickname(PKX& pk, const std::string& n) { pk.nickname(n); fill3(pk, 0x08, 10); }
 void Session::setTrainerName(PKX& pk, const std::string& n) { pk.otName(n); fill3(pk, 0x14, 7); if (pk.generation() == Generation::THREE && pk.language() == Language::JPN) pk.rawData()[0x14 + 6] = 0; }

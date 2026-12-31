@@ -14,13 +14,14 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.5)
+## What works (0.6)
 
 - Finding saves for every user on the console
 - Storage: a 40-box bank beside the game's boxes. Move, copy, release, swap boxes, save a Pokémon to a file
 - Editor: species, form, nickname, level, gender, shiny, nature, ability, item, ball, IVs, EVs, moves, trainer and Tera type
 - Bag: add, remove and change amounts. Key items and similar are view only
 - Legality checks for one Pokémon or a whole box, by PKHeX's rules, with a computer's help (below)
+- Make legal: finds a legal version and lists every change before you accept it
 - Settings: money, and restoring backups
 - Controller and touch
 
@@ -39,7 +40,7 @@ Limits for now:
 - Brilliant Diamond and Shining Pearl can only be viewed.
 - Let's Go Pokémon can be edited and copied to the bank, but not moved, because that game keeps the party inside the boxes.
 - Pokémon can't move between different games. The bank holds them all, but each goes back only to the kind of game it came from.
-- The legality checker reports problems. It doesn't fix them, and it doesn't cover Brilliant Diamond and Shining Pearl yet.
+- Legality checks and fixes don't cover Brilliant Diamond and Shining Pearl yet. Eggs can be checked but not fixed.
 
 Not built yet: events and scripts.
 
@@ -48,6 +49,8 @@ Not built yet: events and scripts.
 PKHeX's rules are too big to run inside the Switch app, so a computer on the same Wi-Fi does the checking, as PKSM on the 3DS does. On a Mac, double-click `Legality Checker.command` and leave its window open. PKSM finds it by itself, or you can type its address in Settings. It answers only devices on the home network, and Pokémon never leave it.
 
 Elsewhere, install .NET 10, put PKHeX 26.12.02 in `checker/pkhex`, and run `dotnet run -c Release --project checker`.
+
+**Make legal** tries small repairs first. If those aren't enough, [Auto Legality Mod](https://github.com/santacrab2/PKHeX-Plugins) rebuilds the Pokémon from a real encounter with the same trainer. PKHeX has to call the result legal, or it isn't offered. Legal by PKHeX's rules doesn't mean safe online.
 
 ## Build it
 
@@ -82,6 +85,7 @@ GPLv3, see [LICENSE](LICENSE). PKSM-Core adds terms under section 7 of the GPL, 
   - Sword and Shield: hyper training in stats. Let's Go: species data for forms
   The layouts and icon are based on PKSM.
 - **[PKHeX](https://github.com/kwsch/PKHeX)** (GPLv3): the legality rules, the Brilliant Diamond and Shining Pearl save layout, move PP, and the box sprite naming rules.
+- **[Auto Legality Mod](https://github.com/santacrab2/PKHeX-Plugins)** 26.12.02 (MIT), by Archit Date, santacrab2 and others: an unmodified copy is in `checker/automod`.
 - **[MonHex](https://github.com/9cs/MonHex)** (GPLv3): the Switch Makefile is adapted from it.
 - **[pkHouse](https://github.com/Insektaure/pkHouse)**: used to check game IDs.
 - **M PLUS Rounded 1c** (SIL OFL), and **stb_truetype** and **stb_image** (public domain / MIT).
