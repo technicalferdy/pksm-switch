@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compiles PKHeX ahead of time for the Switch with mono-nx (github.com/exelix11/mono-nx). Runs on GitHub: see .github/workflows/pkhex.yml.
-# Usage: build.sh <folder to work in>. Leaves pkhex-test.nro there.
+# Usage: build.sh <folder to work in>. Leaves pkhex-test-mixed.nro and pkhex-test-full.nro there.
 set -eo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); W=$(mkdir -p "$1" && cd "$1" && pwd); cd "$W"
 PKHEX=${PKHEX:-26.12.02}; MONO=285b277
@@ -21,18 +21,26 @@ dotnet app/managed/bin/Release/net9.0/program.dll | tee pc-result.txt
 cd mono-nx/native/aot; rm -rf output managed/bin
 R=$MONO_NX_ROOT; X=$R/src/mono/System.Private.CoreLib/src/ILLink
 echo "== Trimming"
+# Everything the program doesn't use is cut away, except from PKHeX itself.
 dotnet "$R/artifacts/bin/Mono.Linker/Debug/net9.0/illink.dll" -x "$X/ILLink.Descriptors.xml" -x "$X/ILLink.LinkAttributes.xml" --feature System.Resources.UseSystemResourceKeys true \
-  -d "$R/artifacts/bin/mono/libnx.arm64.Debug/" -d "$R/artifacts/bin/runtime/net9.0-libnx-Debug-arm64/" --trim-mode link -a "$W/app/managed/bin/Release/net9.0/program.dll" 2>&1 | tail -20
-ls -la output
-echo "== Compiling for the Switch"
-export PATH=$PATH:$DEVKITPRO/devkitA64/bin
-for f in output/*.dll; do
-  "$R/artifacts/bin/mono/linux.x64.Debug/cross/linux-x64/libnx-arm64/mono-aot-cross" --path=output/ --aot=full,static,direct-icalls,direct-pinvoke,tool-prefix=aarch64-none-elf- "$f" >> mono_aot.log 2>&1 || { tail -30 mono_aot.log; exit 1; }
-done
-grep -c "" mono_aot.log; grep -E "^(Compiled|Code:)" mono_aot.log | tail -40
-cp output/*.dll romfs/; cp "$ICU_NX_INSTALL_DIR/share/icu/77.1/icudt77l.dat" romfs/
+  -d "$W/app/managed/bin/Release/net9.0/" -d "$R/artifacts/bin/mono/libnx.arm64.Debug/" -d "$R/artifacts/bin/runtime/net9.0-libnx-Debug-arm64/" --trim-mode link -a "$W/app/managed/bin/Release/net9.0/program.dll" -a "$W/app/managed/bin/Release/net9.0/PKHeX.Core.dll" > trim.log 2>&1 || { tail -40 trim.log; exit 1; }
+grep -v "warning IL" trim.log | tail -5 || true
+ls -la output; test -f output/PKHeX.Core.dll
 sed -i 's/^;force_full_application/force_full_application/' romfs/aot_config.ini
-grep "Linking symbol:" mono_aot.log | sed "s/.*Linking symbol: '\([^']*\)'.*/STATIC_MONO_SYM(\1);/" > source/mono_symbols.h; cat source/mono_symbols.h
-cp "$HERE/source/pk.c" source/
-make -j"$(nproc)" TARGET=pkhex-test APP_TITLE="PKHeX test" APP_AUTHOR="PKSM-NX" APP_VERSION=1 2>&1 | tail -40
-cp pkhex-test.nro "$W/"; ls -l "$W/pkhex-test.nro"
+cp "$HERE/source/pk.c" source/; cp source/main.c main.original; cp output/*.dll romfs/; cp "$ICU_NX_INSTALL_DIR/share/icu/77.1/icudt77l.dat" romfs/
+export PATH=$PATH:$DEVKITPRO/devkitA64/bin
+# "mixed" can interpret the odd method the compiler left out; "full" can't, but is simpler.
+for KIND in mixed full; do
+  echo "== Compiling for the Switch: $KIND"
+  OPT=full,static; MODE=MONO_AOT_MODE_FULL; [ $KIND = mixed ] && { OPT=full,interp,static; MODE=MONO_AOT_MODE_INTERP; }
+  rm -rf build output/*.o mono_aot.log
+  for f in output/*.dll; do
+    "$R/artifacts/bin/mono/linux.x64.Debug/cross/linux-x64/libnx-arm64/mono-aot-cross" --path=output/ --aot=$OPT,direct-icalls,direct-pinvoke,tool-prefix=aarch64-none-elf- "$f" > one.log 2>&1 || { tail -30 one.log; exit 1; }
+    cat one.log >> mono_aot.log; echo "$(basename "$f"): $(grep -E '^Compiled' one.log)"
+  done
+  grep "Linking symbol:" mono_aot.log | sed "s/.*Linking symbol: '\([^']*\)'.*/STATIC_MONO_SYM(\1);/" > source/mono_symbols.h
+  sed "s/MONO_AOT_MODE_FULL/$MODE/" main.original > source/main.c
+  make -j"$(nproc)" DEFINES="-DKIND='\"$KIND\"'" TARGET=pkhex-test-$KIND APP_TITLE="PKHeX test ($KIND)" APP_AUTHOR="PKSM-NX" APP_VERSION=2 > make.log 2>&1 || { tail -40 make.log; exit 1; }
+  cp pkhex-test-$KIND.nro "$W/"
+done
+ls -l "$W"/*.nro

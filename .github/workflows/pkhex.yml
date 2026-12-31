@@ -27,6 +27,6 @@ jobs:
         with:
           name: pkhex-test
           path: |
-            /work/pkhex-test.nro
+            /work/*.nro
             /work/pc-result.txt
             /tmp/log.txt
