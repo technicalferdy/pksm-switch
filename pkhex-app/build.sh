@@ -12,6 +12,7 @@ cd mono-nx && export MONO_NX_ROOT=$PWD/dotnet_runtime ICU_NX_INSTALL_DIR=$PWD/ic
 
 mkdir -p app && cp -R "$HERE/managed" app/ && git clone -q --depth 1 -b "$PKHEX" https://github.com/kwsch/PKHeX.git app/PKHeX
 sed -i 's/net10\.0/net9.0/' app/PKHeX/PKHeX.Core/PKHeX.Core.csproj # the Switch runtime is .NET 9
+cp "$HERE/Net9.cs" app/PKHeX/PKHeX.Core/
 echo "== Building PKHeX $PKHEX"
 dotnet build -c Release app/managed/program.csproj -v q 2>&1 | grep -E "error|Warn|Error|Elapsed" | sort -u | head -60; test -f app/managed/bin/Release/net9.0/program.dll
 echo "== The same test on this computer"
