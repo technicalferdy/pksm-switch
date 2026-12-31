@@ -3,6 +3,9 @@
 #include <cstdio>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <unistd.h>
 #include <switch.h>
 namespace
 {
@@ -25,7 +28,7 @@ namespace
     }
 
     PadState pad; PadRepeater repeat;
-    bool account = false;
+    bool account = false, sockets = false;
     struct Title { u64 id; const char *name, *file; };
     constexpr Title TITLES[] = {
         {0x010003F003A34000, "Let's Go, Pikachu!", "savedata.bin"}, {0x0100187003A36000, "Let's Go, Eevee!", "savedata.bin"},
@@ -59,8 +62,19 @@ bool platform::init(std::string& error)
     account = R_SUCCEEDED(accountInitialize(AccountServiceType_System)) || R_SUCCEEDED(accountInitialize(AccountServiceType_Application));
     return true;
 }
-void platform::exit() { if (account) accountExit(); romfsExit(); }
+void platform::exit() { if (sockets) socketExit(); if (account) accountExit(); romfsExit(); }
 std::string platform::resources() { return "romfs:/"; }
+bool platform::network()
+{
+    if (!sockets) sockets = R_SUCCEEDED(socketInitializeDefault());
+    const u32 ip = sockets ? gethostid() : 0;
+    return ip != 0 && ip != htonl(INADDR_LOOPBACK);
+}
+std::vector<uint32_t> platform::broadcasts()
+{
+    // The usual home network shares the first three numbers, so its last address is .255.
+    return {htonl(INADDR_BROADCAST), uint32_t(gethostid()) | htonl(0xFF)};
+}
 void platform::holdHome(bool on) { if (on) appletBeginBlockingHomeButton(0); else appletEndBlockingHomeButton(); }
 std::string platform::dataFolder() { return "sdmc:/switch/pksm/"; }
 bool platform::askText(const std::string& title, std::string& text, int maxLength, bool numbers)

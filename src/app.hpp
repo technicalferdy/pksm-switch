@@ -1,6 +1,7 @@
 // The app: shared drawing, the save picker, the menu and storage. The other screens are in screens.cpp. GPLv3, like PKSM.
 #pragma once
 #include "gfx.hpp"
+#include "legality.hpp"
 #include "session.hpp"
 #include "utils/i18n.hpp"
 #include <algorithm>
@@ -41,6 +42,17 @@ struct App
     std::deque<std::string> typed; // answers for the automatic tests
     void ask(const std::string& title, const std::string& now, int max, bool numbers, std::function<void(std::string)> done);
     void askNumber(const std::string& title, int64_t now, int64_t max, std::function<void(int64_t)> done);
+
+    // ---- legality, checked by a computer on the same Wi-Fi
+    struct Report { int status; std::string title; std::vector<std::string> lines; int at = 0; std::function<void()> back; };
+    std::optional<Report> report;
+    std::string checker; // the computer's address, or empty to look for it
+    void loadChecker();
+    void checkOne(const pksm::PKX&);
+    void checkBox();
+    void showReport(const std::string& name, const legality::Answer&, std::function<void()> back = {});
+    void boxResults(std::vector<std::string> names, std::vector<legality::Answer>, int at);
+    void drawReport();
 
     std::function<void()> later; std::string busy; // slow work, run after "Saving..." is on screen
     void work(const std::string& text, std::function<void()> f) { busy = text; later = std::move(f); }
@@ -130,6 +142,13 @@ struct App
         if (later) return;
         if (!message.empty()) { if (b & (BtnA | BtnB)) message.clear(); return; }
         if (typing) return;
+        if (report)
+        {
+            report->at += ((b & BtnDown ? 1 : 0) - (b & BtnUp ? 1 : 0)) + ((b & (BtnR | BtnRight) ? 1 : 0) - (b & (BtnL | BtnLeft) ? 1 : 0)) * 14;
+            report->at = std::clamp<int>(report->at, 0, std::max<int>(0, int(report->lines.size()) - 14));
+            if (b & (BtnA | BtnB)) { auto back = std::move(report->back); report.reset(); if (back) back(); }
+            return;
+        }
         if (list) { pressList(b); return; }
         const int dx = (b & BtnRight ? 1 : 0) - (b & BtnLeft ? 1 : 0), dy = (b & BtnDown ? 1 : 0) - (b & BtnUp ? 1 : 0);
         if (screen == Picker)
@@ -161,6 +180,7 @@ struct App
         {
             if (b & (BtnL | BtnR)) { tab = (tab + (b & BtnR ? 1 : 3)) % 4; row = 0; }
             else if (b & BtnX) keep();
+            else if (b & BtnY) checkOne(*pk);
             else if (b & BtnB) leaveEditor();
             else pressRows(rows(), b);
         }
@@ -274,7 +294,7 @@ struct App
     void drawPicker()
     {
         g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("Version 0.4", 1248, 34, 17, PALE, Right);
+        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("Version 0.5", 1248, 34, 17, PALE, Right);
         g.round({32, 92, 760, 536}, 10, INDIGO); g.round({816, 92, 432, 536}, 10, INDIGO);
         g.text("Saves found", 52, 126, 20, WHITE, Left, true);
         if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, then reopen PKSM.", 412, 376, 17, hex(0xbbd0fe), Center); }
@@ -402,6 +422,7 @@ struct App
         switch (screen) { case Picker: drawPicker(); break; case Menu: drawMenu(); break; case Storage: drawStorage(); break; case Editor: drawEditor(); break; case Bag: drawBag(); break; default: drawSettings(); }
         if (!note.empty() && SDL_GetTicks() < noteUntil) { const float w = g.width(note, 18, true) + 56; g.round({640 - w / 2, 606, w, 44}, 22, NAVY); g.text(note, 640, 628, 18, WHITE, Center, true); }
         if (list) { hits.clear(); drawList(); }
+        if (report) { hits.clear(); drawReport(); }
         const std::string t = later ? busy : typing ? typing->title : message;
         if (!t.empty())
         {

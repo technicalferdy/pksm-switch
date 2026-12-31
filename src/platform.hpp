@@ -27,6 +27,8 @@ namespace platform
     bool writeSave(const SaveEntry&, const std::vector<uint8_t>& data, std::string& error); // only Session calls this, after its checks
     bool backup(const SaveEntry&, const std::vector<uint8_t>& data, std::string& where);
     std::vector<BackupFile> backups(const SaveEntry&); // newest first
+    bool network(); // turns Wi-Fi use on the first time it is needed
+    std::vector<uint32_t> broadcasts(); // addresses that reach every device on the network, in network byte order
     void holdHome(bool on); // keeps the HOME button from interrupting a save
     uint32_t buttons(); // pressed since last call; Switch only, the desktop uses the keyboard
     // The console's own keyboard. False when cancelled. The desktop version is handled in main.cpp.

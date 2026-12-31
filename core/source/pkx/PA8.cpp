@@ -703,32 +703,32 @@ namespace pksm
 
     Ball PA8::ball(void) const
     {
-        return Ball{data[0x148]};
+        return Ball{data[0x137]};
     }
 
     void PA8::ball(Ball v)
     {
-        data[0x148] = u8(v);
+        data[0x137] = u8(v);
     }
 
     u8 PA8::metLevel(void) const
     {
-        return data[0x149] & ~0x80;
+        return data[0x13D] & ~0x80;
     }
 
     void PA8::metLevel(u8 v)
     {
-        data[0x149] = (data[0x149] & 0x80) | v;
+        data[0x13D] = (data[0x13D] & 0x80) | v;
     }
 
     Gender PA8::otGender(void) const
     {
-        return Gender{u8(data[0x149] >> 7)};
+        return Gender{u8(data[0x13D] >> 7)};
     }
 
     void PA8::otGender(Gender v)
     {
-        data[0x149] = (data[0x149] & ~0x80) | (u8(v) << 7);
+        data[0x13D] = (data[0x13D] & ~0x80) | (u8(v) << 7);
     }
 
     GameVersion PA8::version(void) const
@@ -866,7 +866,15 @@ namespace pksm
 
     u16 PA8::formSpecies(void) const
     {
-        return u16(species());
+        const u16 base = u16(species()), form = alternativeForm();
+        if (form && form < PersonalPLA::formCount(base))
+        {
+            if (const u16 index = PersonalPLA::formStatIndex(base))
+            {
+                return index + form - 1;
+            }
+        }
+        return base;
     }
 
     u16 PA8::statImpl(Stat stat) const

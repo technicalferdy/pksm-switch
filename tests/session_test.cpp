@@ -39,6 +39,12 @@ static void run(const char* file, const char* name, bool moves)
             Session::finish(*c); if (c->isParty()) CHECK(c->partyStat(pksm::Stat::SPATK) == 348); }
         for (int n = 0; n < 25; n++) { const bool sh = c->shiny(); const auto g = c->gender(); c->nature(pksm::Nature(u8(n))); CHECK(int(c->nature()) == n && c->shiny() == sh && c->gender() == g); }
     }
+    if (moves && Bank::kind(*s.get(g0)) == "pk3") // typed names are filled out with FF, as the games do
+    {
+        auto c = s.get(g0); Session::setNickname(*c, "Rex"); Session::setTrainerName(*c, "Ann"); auto d = c->rawData();
+        CHECK(c->nickname() == "Rex" && c->otName() == "Ann"); for (int i = 3; i < 10; i++) CHECK(d[8 + i] == 0xFF);
+        for (int i = 3; i < 7; i++) CHECK(d[0x14 + i] == 0xFF);
+    }
     auto q = s.get(g0); CHECK(q->level() == 77 && q->nickname() == "Zed" && q->shiny() && q->iv(pksm::Stat::ATK) == 31); CHECK(s.mon(g1).nickname == name1);
     // copy to the bank, then species change
     CHECK(s.copy(g1, k0) == ""); CHECK(s.mon(k0).nickname == name1); CHECK(s.copy(g1, k0) != "");

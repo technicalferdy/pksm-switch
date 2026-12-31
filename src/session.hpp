@@ -46,6 +46,10 @@ public:
     bool sameGame(const pksm::PKX& pk) const { return Bank::kind(pk) == kind; } // same format as this save
     std::string itemName(int id); // in this save's own item numbering
 
+    static void setNickname(pksm::PKX&, const std::string&);
+    static void setTrainerName(pksm::PKX&, const std::string&);
+    static int maxPP(const pksm::PKX&, int move);
+    static void healPP(pksm::PKX&);
     static void setShiny(pksm::PKX&, bool);
     static void setSpecies(pksm::PKX&, pksm::Species);
     static int stat(const pksm::PKX&, pksm::Stat); // worked out fresh; -1 when this game's formula isn't supported

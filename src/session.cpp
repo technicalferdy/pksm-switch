@@ -1,5 +1,7 @@
 #include "session.hpp"
 #include "pkx/PK3.hpp"
+#include "move_pp.hpp"
+#include "pkx/PB7.hpp"
 #include "sav/Item.hpp"
 #include "sav/SavLGPE.hpp"
 #include "utils/i18n.hpp"
@@ -188,12 +190,49 @@ std::string Session::restore(const std::string& f)
 }
 
 // ---- Pokémon helpers
+// FireRed and LeafGreen fill the rest of a typed name with FF. The core leaves zeros, which the games never do.
+static void fill3(PKX& pk, size_t from, size_t size)
+{
+    if (pk.generation() != Generation::THREE) return;
+    auto d = pk.rawData(); bool end = false;
+    for (size_t i = from; i < from + size; i++) { if (d[i] == 0xFF) end = true; if (end) d[i] = 0xFF; }
+}
+int Session::maxPP(const PKX& pk, int i)
+{
+    const std::string k = Bank::kind(pk); const size_t m = size_t(int(pk.move(u8(i))));
+    auto from = [m](auto& t) { return m < std::size(t) ? int(t[m]) : 0; };
+    const int base = k == "pk3" ? from(PP_3) : k == "pb7" ? from(PP_7B) : k == "pk8" ? from(PP_8) : k == "pa8" ? from(PP_8A) : k == "pk9" ? from(PP_9) : from(PP_9A);
+    return base * (k == "pa8" ? 5 : 5 + pk.PPUp(u8(i))) / 5;
+}
+void Session::healPP(PKX& pk) { for (int i = 0; i < 4; i++) pk.PP(u8(i), u8(maxPP(pk, i))); }
+void Session::setNickname(PKX& pk, const std::string& n) { pk.nickname(n); fill3(pk, 0x08, 10); }
+void Session::setTrainerName(PKX& pk, const std::string& n) { pk.otName(n); fill3(pk, 0x14, 7); if (pk.generation() == Generation::THREE && pk.language() == Language::JPN) pk.rawData()[0x14 + 6] = 0; }
+
+// Let's Go: friendship raises every stat but HP, and awakening points are added on top. These formulas follow PKHeX's PB7.cs.
+static int plain7(const PB7& p, Stat s) // before friendship and awakening
+{
+    const int base = s == Stat::HP ? p.baseHP() : s == Stat::ATK ? p.baseAtk() : s == Stat::DEF ? p.baseDef() : s == Stat::SPATK ? p.baseSpa() : s == Stat::SPDEF ? p.baseSpd() : p.baseSpe();
+    const int bit = s == Stat::HP ? 0 : s == Stat::ATK ? 1 : s == Stat::DEF ? 2 : s == Stat::SPATK ? 3 : s == Stat::SPDEF ? 4 : 5, lv = p.level();
+    const int n = ((p.rawData()[0xDE] >> bit & 1 ? 31 : p.iv(s)) + 2 * base) * lv / 100;
+    if (s == Stat::HP) return n + 10 + lv;
+    const int nature = int(u8(p.nature())), up = nature / 5 + 1, down = nature % 5 + 1, v = n + 5;
+    const int amp = up == down ? v : up == int(u8(s)) ? v * 110 / 100 : down == int(u8(s)) ? v * 90 / 100 : v;
+    return amp * int(((p.currentFriendship() / 255.0f / 10.0f) + 1.0f) * 100.0f) / 100;
+}
+static int cp7(const PB7& p)
+{
+    int sum = 0, awake = 0; for (Stat s : {Stat::HP, Stat::ATK, Stat::DEF, Stat::SPD, Stat::SPATK, Stat::SPDEF}) { sum += plain7(p, s); awake += p.awakened(s); }
+    float base = sum * 6.0f; base *= p.level(); base /= 100.0f;
+    float per = p.level() * 4.0f; per /= 100.0f; per += 2.0f;
+    return std::min(10000, int(base) + int(awake * per));
+}
 // For the two newest games the core only reads back the stats stored earlier, so they are worked out here after an edit.
 int Session::stat(const PKX& pk, Stat s)
 {
     const std::string k = Bank::kind(pk);
     if (k == "pa8") return -1;
-    if (k != "pk9" && k != "pa9") return pk.stat(s);
+    if (k == "pb7") { auto& p = static_cast<const PB7&>(pk); return plain7(p, s) + p.awakened(s); }
+    if (k != "pk9" && k != "pa9" && k != "pk8") return pk.stat(s);
     const auto d = pk.rawData(); int base = 0, bit = 0; // the bits of the hyper training byte are in the games' order
     switch (s)
     {
@@ -212,12 +251,13 @@ int Session::stat(const PKX& pk, Stat s)
 void Session::finish(PKX& pk)
 {
     const std::string k = Bank::kind(pk);
-    if (pk.isParty() && (k == "pk9" || k == "pa9"))
+    if (pk.isParty() && (k == "pk9" || k == "pa9" || k == "pk8" || k == "pb7"))
     {
         pk.partyLevel(pk.level()); pk.partyCurrHP(u16(stat(pk, Stat::HP)));
         for (Stat s : {Stat::HP, Stat::ATK, Stat::DEF, Stat::SPD, Stat::SPATK, Stat::SPDEF}) pk.partyStat(s, u16(stat(pk, s)));
     }
     else if (pk.isParty()) pk.updatePartyData();
+    if (k == "pb7") static_cast<PB7&>(pk).partyCP(u16(cp7(static_cast<PB7&>(pk))));
     pk.refreshChecksum();
 }
 void Session::setShiny(PKX& pk, bool on)
@@ -232,7 +272,7 @@ void Session::setShiny(PKX& pk, bool on)
 void Session::setSpecies(PKX& pk, Species s) // the same steps as PKSM's species list
 {
     const bool shiny = pk.shiny(), named = pk.nicknamed(); const u8 lv = pk.level();
-    if (!named) { std::string n = s.localize(pk.language()); if (pk.generation() <= Generation::FOUR) std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return c < 0x80 ? toupper(c) : c; }); pk.nickname(n); }
+    if (!named) { std::string n = s.localize(pk.language()); if (pk.generation() <= Generation::FOUR) std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return c < 0x80 ? toupper(c) : c; }); setNickname(pk, n); }
     pk.species(s); pk.alternativeForm(0); pk.setAbility(0);
     pk.PID(PKX::getRandomPID(pk.species(), pk.gender(), pk.version(), pk.nature(), 0, pk.abilityNumber(), shiny, pk.TSV(), pk.PID(), pk.generation()));
     pk.level(lv); setShiny(pk, shiny);

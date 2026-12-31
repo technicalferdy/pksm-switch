@@ -206,39 +206,39 @@ namespace pksm
 
         u32 maxEVTotal(void) const override { return 510; }
 
-        inline u8 baseHP(void) const override { return PersonalSWSH::baseHP(formSpecies()); }
+        inline u8 baseHP(void) const override { return PersonalPLA::baseHP(formSpecies()); }
 
-        inline u8 baseAtk(void) const override { return PersonalSWSH::baseAtk(formSpecies()); }
+        inline u8 baseAtk(void) const override { return PersonalPLA::baseAtk(formSpecies()); }
 
-        inline u8 baseDef(void) const override { return PersonalSWSH::baseDef(formSpecies()); }
+        inline u8 baseDef(void) const override { return PersonalPLA::baseDef(formSpecies()); }
 
-        inline u8 baseSpe(void) const override { return PersonalSWSH::baseSpe(formSpecies()); }
+        inline u8 baseSpe(void) const override { return PersonalPLA::baseSpe(formSpecies()); }
 
-        inline u8 baseSpa(void) const override { return PersonalSWSH::baseSpa(formSpecies()); }
+        inline u8 baseSpa(void) const override { return PersonalPLA::baseSpa(formSpecies()); }
 
-        inline u8 baseSpd(void) const override { return PersonalSWSH::baseSpd(formSpecies()); }
+        inline u8 baseSpd(void) const override { return PersonalPLA::baseSpd(formSpecies()); }
 
-        inline Type type1(void) const override { return PersonalSWSH::type1(formSpecies()); }
+        inline Type type1(void) const override { return PersonalPLA::type1(formSpecies()); }
 
-        inline Type type2(void) const override { return PersonalSWSH::type2(formSpecies()); }
+        inline Type type2(void) const override { return PersonalPLA::type2(formSpecies()); }
 
-        inline u8 genderType(void) const override { return PersonalSWSH::gender(formSpecies()); }
+        inline u8 genderType(void) const override { return PersonalPLA::gender(formSpecies()); }
 
         inline u8 baseFriendship(void) const override
         {
-            return PersonalSWSH::baseFriendship(formSpecies());
+            return PersonalPLA::baseFriendship(formSpecies());
         }
 
-        inline u8 expType(void) const override { return PersonalSWSH::expType(formSpecies()); }
+        inline u8 expType(void) const override { return PersonalPLA::expType(formSpecies()); }
 
         inline Ability abilities(u8 n) const override
         {
-            return PersonalSWSH::ability(formSpecies(), n);
+            return PersonalPLA::ability(formSpecies(), n);
         }
 
         inline u16 formStatIndex(void) const override
         {
-            return PersonalSWSH::formStatIndex(formSpecies());
+            return PersonalPLA::formStatIndex(formSpecies());
         }
 
     private:

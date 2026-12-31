@@ -1528,7 +1528,7 @@ namespace pksm
         {
             calc =
                 10 + ((2 * basestat) +
-                         ((((data[0xDE] >> hyperTrainLookup[u8(stat)]) & 1) == 1) ? 31 : iv(stat)) +
+                         ((((data[0x126] >> hyperTrainLookup[u8(stat)]) & 1) == 1) ? 31 : iv(stat)) +
                          ev(stat) / 4 + 100) *
                          level() / 100;
         }
@@ -1536,7 +1536,7 @@ namespace pksm
         {
             calc =
                 5 + (2 * basestat +
-                        ((((data[0xDE] >> hyperTrainLookup[u8(stat)]) & 1) == 1) ? 31 : iv(stat)) +
+                        ((((data[0x126] >> hyperTrainLookup[u8(stat)]) & 1) == 1) ? 31 : iv(stat)) +
                         ev(stat) / 4) *
                         level() / 100;
         }
