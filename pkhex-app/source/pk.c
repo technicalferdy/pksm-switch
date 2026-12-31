@@ -6,6 +6,7 @@
 #define KIND "mixed"
 #endif
 void console_update();
+void pk_log(const char*, ...);
 void pk_save(const unsigned char* data, int size)
 {
     mkdir("sdmc:/switch/pksm", 0777);
@@ -14,8 +15,7 @@ void pk_save(const unsigned char* data, int size)
 }
 void pk_missing(const char* name)
 {
-    FILE* f = fopen("sdmc:/switch/pksm/pkhex-missing.txt", "ab"); if (!f) return;
-    fprintf(f, "%s\n", name); fclose(f);
+    pk_log("missing function called: %s", name);
 }
 const char* pk_kind(void) { return KIND; }
 void pk_wait(void)
