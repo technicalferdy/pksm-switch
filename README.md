@@ -1,4 +1,4 @@
-# PKSM for Switch (unofficial preview)
+# PKSM for Switch
 
 A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM](https://github.com/FlagBrew/PKSM), the 3DS save manager by FlagBrew. It reads saves with FlagBrew's own [PKSM-Core](https://github.com/FlagBrew/PKSM-Core) and lays PKSM's two screens out as one.
 
