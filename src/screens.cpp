@@ -78,7 +78,7 @@ void App::pressSlot()
         if (e.empty()) held.reset(); // when refused, it stays in hand so another slot can be tried
         show(e); return;
     }
-    if (mons[side][slot].empty) return;
+    if (mons[side][slot].empty) { create(); return; }
     if (editing) { edit(); return; }
     if (auto e = blocked(); !e.empty()) { message = e; return; }
     held = here(); copying = false;
@@ -93,6 +93,7 @@ void App::actions()
 {
     if (held) return;
     const Mon m = mons[side][slot]; const Place at = here(); std::vector<std::pair<int, std::string>> o;
+    if (m.empty) o.push_back({10, "New Pokémon"});
     if (!m.empty) { o.push_back({1, "Copy"}); o.push_back({2, "Release"}); o.push_back({7, "Check legality"}); o.push_back({9, "Make legal"}); o.push_back({3, "Save to a file on the SD card"}); }
     o.push_back({8, "Check this whole box"});
     o.push_back({4, "Go to a box"}); o.push_back({5, "Swap this bank box with this game box"}); o.push_back({6, "Release everything in this box"});
@@ -104,6 +105,7 @@ void App::actions()
         }
         if (auto e = i == 5 && !s.editable() ? "This save can only be viewed for now." : blocked(); !e.empty()) { message = e; return; }
         if (i == 7) if (auto p = s.get(at)) checkOne(*p);
+        if (i == 10) create();
         if (i == 9) { edit(); if (screen == Editor) makeLegal(); }
         if (i == 8) checkBox();
         if (i == 1) startCopy();
@@ -115,11 +117,22 @@ void App::actions()
 }
 void App::edit()
 {
-    if (held || mons[side][slot].empty) return;
+    if (held) return;
+    if (mons[side][slot].empty) { create(); return; }
     if (auto e = blocked(); !e.empty()) { message = e; return; }
     pk = s.get(here()); if (!pk) return;
     if (!s.editable() || !s.sameGame(*pk)) { message = "This Pokémon is from a different game. Open a save from that game to edit it."; pk.reset(); return; }
-    pkAt = here(); pkChanged = false; tab = row = 0; screen = Editor;
+    pkAt = here(); pkChanged = pkNew = false; tab = row = 0; screen = Editor;
+}
+void App::create()
+{
+    const Place at = here(); if (auto e = s.canCreate(at); !e.empty()) { message = e; return; }
+    std::vector<std::pair<int, std::string>> o; for (auto x : s.sav().availableSpecies()) if (x != Species::None) o.push_back({int(x), x.localize(LANG)});
+    std::sort(o.begin(), o.end(), [](auto& a, auto& b) { return a.second < b.second; });
+    choose("New Pokémon", o, 0, [this, at](int i) {
+        pk = s.create(Species(u16(i))); pkAt = at; pkChanged = pkNew = true; tab = row = 0; screen = Editor;
+        const Mon m = describe(*pk); char id[32]; snprintf(id, sizeof id, s.sav().generation() == Generation::THREE ? "%05u" : "%06u", unsigned(m.tid));
+        say("Trainer: " + m.ot + ", ID " + id + ". Make legal gives it moves and a place it was met."); });
 }
 
 // ---- rows
@@ -252,19 +265,22 @@ std::vector<App::Row> App::miscRows()
 void App::keep()
 {
     if (!pkChanged) { say("Nothing has been changed."); return; }
-    Session::fixMoves(*pk); const std::string e = s.edit(pkAt, *pk);
+    bool moves = false; for (u8 i = 0; i < 4; i++) moves |= pk->move(i) != Move::None; // asked first, because the core fills in a move by itself
+    if (!moves) { message = "It doesn't know any moves yet. Add one on the Moves tab, or choose Make legal."; return; }
+    Session::fixMoves(*pk);
+    const std::string e = s.edit(pkAt, *pk);
     if (!e.empty()) { message = e; return; }
-    pkChanged = false; screen = Storage; loadBoxes(); say("Changed. Choose Save changes when you're ready to write it.");
+    pkChanged = pkNew = false; screen = Storage; loadBoxes(); say("Changed. Choose Save changes when you're ready to write it.");
 }
 void App::leaveEditor()
 {
     if (!pkChanged) { screen = Storage; return; }
-    choose("Keep your changes to this Pokémon?", {{0, "Go on editing"}, {1, "Keep them"}, {2, "Throw them away"}}, 1, [this](int i) { if (i == 1) keep(); if (i == 2) { pkChanged = false; screen = Storage; } });
+    choose(pkNew ? "Keep this new Pokémon?" : "Keep your changes to this Pokémon?", {{0, "Go on editing"}, {1, "Keep them"}, {2, "Throw them away"}}, 1, [this](int i) { if (i == 1) keep(); if (i == 2) { pkChanged = pkNew = false; screen = Storage; } });
 }
 void App::drawEditor()
 {
     g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-    g.text("Editor", 32, 34, 28, WHITE, Left, true); tag(pkChanged ? "Changed" : pkAt.bank ? "Bank " + num(pkAt.box + 1) : s.view->boxName(pkAt.box), MAROON);
+    g.text("Editor", 32, 34, 28, WHITE, Left, true); tag(pkNew ? "New Pokémon" : pkChanged ? "Changed" : pkAt.bank ? "Bank " + num(pkAt.box + 1) : s.view->boxName(pkAt.box), MAROON);
     const Mon m = describe(*pk);
     g.round({32, 88, 336, 548}, 10, INDIGO); g.round({48, 104, 304, 208}, 8, hex(0xa9e2a3)); token(m, 200, 208, 150, true); g.image("ball" + num(m.ball), {56, 110, 36, 36});
     g.text(m.nickname, 52, 338, 23, WHITE, Left, true, 230); g.text("Lv. " + num(m.level), 348, 338, 19, WHITE, Right);
@@ -346,7 +362,7 @@ std::vector<App::Row> App::settingRows()
         ask("The address shown in the checker's window. Leave empty to find it automatically", checker, 15, false, [this](std::string t) {
             checker = t; const std::string f = platform::dataFolder() + "checker.txt"; if (!writeFile(f, {t.begin(), t.end()})) message = "That could not be saved to the SD card."; }); }});
     v.push_back({"PKSM's folder", platform::dataFolder(), {}, {}});
-    v.push_back({"Version", "0.6, unofficial", {}, [this] { message = "An unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
+    v.push_back({"Version", "0.7, unofficial", {}, [this] { message = "An unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
 void App::drawSettings()

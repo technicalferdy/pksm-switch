@@ -69,21 +69,25 @@ static class Fixer
         // Its encounters can be from the paired game too, so register the same trainer for every version of these games.
         TrainerSettings.Clear(); TrainerSettings.DefaultOT = tr.OT; TrainerSettings.DefaultTID16 = tr.TID16; TrainerSettings.DefaultSID16 = tr.SID16;
         foreach (var v in Enum.GetValues<GameVersion>().Where(v => v.IsValidSavedVersion() && v.Context == pk.Context).Prepend(pk.Version).Distinct()) TrainerSettings.Register(new SimpleTrainerInfo(v) { OT = tr.OT, TID16 = tr.TID16, SID16 = tr.SID16, Gender = tr.Gender, Language = tr.Language, Context = pk.Context, Generation = pk.Format });
-        if (Rebuild(tr, pk, pk) is { } a) return (1, "It was rebuilt from a real encounter, keeping what could be kept.", a);
-        if (Rebuild(tr, best, pk) is { } b) return (1, "It was rebuilt from a real encounter, keeping what could be kept.", b);
+        PKM? theirs = null; // an event gift with its own trainer, used only if nothing can belong to the right one
+        bool Mine(PKM? m) { if (m is null) return false; if (m.OriginalTrainerName == pk.OriginalTrainerName && m.TID16 == pk.TID16 && m.SID16 == pk.SID16) return true; theirs ??= m; return false; }
+        if (Rebuild(tr, pk, pk) is { } a && Mine(a)) return (1, "It was rebuilt from a real encounter, keeping what could be kept.", a);
+        if (Rebuild(tr, best, pk) is { } b && Mine(b)) return (1, "It was rebuilt from a real encounter, keeping what could be kept.", b);
         // Last resort: give up what can't be right, one thing more each time, until something works.
         var less = pk.Clone();
         foreach (var give in new Action<PKM>[]
         {
             p => { p.SetMoves([0, 0, 0, 0]); }, p => { p.Ball = 4; p.HeldItem = 0; }, p => { p.RefreshAbility(0); p.Gender = p.GetSaneGender(); }, p => { p.SetDefaultNickname(); },
-            p => { p.CurrentLevel = Math.Max(p.CurrentLevel, (byte)50); }, p => { p.IVs = [20, 20, 20, 20, 20, 20]; }, p => { p.CurrentLevel = 100; }, p => { if (p.IsShiny) p.SetUnshiny(); },
+            Up(50), Up(60), Up(75), p => { p.IVs = [20, 20, 20, 20, 20, 20]; }, Up(100), p => { p.IVs = [31, 31, 31, 31, 31, 31]; }, p => { if (p.IsShiny) p.SetUnshiny(); },
         })
         {
             give(less); Tidy(less);
-            if (Rebuild(tr, less, pk) is { } c) return (1, "This couldn't exist as it was, so more had to change. Look through the list carefully.", c);
+            if (Rebuild(tr, less, pk) is { } c && Mine(c)) return (1, "This couldn't exist as it was, so more had to change. Look through the list carefully.", c);
         }
+        if (theirs is not null) return (1, "This only fits as an event gift, so it gets the event's own trainer.", theirs);
         return (2, "No legal version was found. This species may not be obtainable in this game, or only as a gift.", null);
     }
+    static Action<PKM> Up(byte level) => p => { p.CurrentLevel = Math.Max(p.CurrentLevel, level); }; // some are only found at higher levels
     static PKM? Rebuild(ITrainerInfo tr, PKM from, PKM wanted)
     {
         PKM made; try { made = tr.Legalize(from.Clone()); } catch (Exception e) when (e is ArgumentException or InvalidOperationException or IndexOutOfRangeException or NullReferenceException) { return null; }

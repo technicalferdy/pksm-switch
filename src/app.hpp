@@ -75,11 +75,12 @@ struct App
     void startCopy();
     void actions();
     void edit();
+    void create(); // a new Pokémon in the empty slot under the cursor
     void sure(const std::string& title, const std::string& yes, std::function<void()> f) { choose(title, {{0, "Cancel"}, {1, yes}}, 0, [f](int i) { if (i) f(); }); }
 
     // ---- editor, bag and settings: rows with a value that can be nudged or opened
     struct Row { std::string name, value; std::function<void(int)> nudge; std::function<void()> open; };
-    std::unique_ptr<pksm::PKX> pk; Place pkAt{}; bool pkChanged = false; int tab = 0, row = 0;
+    std::unique_ptr<pksm::PKX> pk; Place pkAt{}; bool pkChanged = false, pkNew = false; int tab = 0, row = 0;
     std::vector<Row> rows();
     std::vector<Row> mainRows(), statRows(), moveRows(), miscRows(), settingRows();
     void keep();
@@ -296,7 +297,7 @@ struct App
     void drawPicker()
     {
         g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("Version 0.6", 1248, 34, 17, PALE, Right);
+        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("Version 0.7", 1248, 34, 17, PALE, Right);
         g.round({32, 92, 760, 536}, 10, INDIGO); g.round({816, 92, 432, 536}, 10, INDIGO);
         g.text("Saves found", 52, 126, 20, WHITE, Left, true);
         if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, then reopen PKSM.", 412, 376, 17, hex(0xbbd0fe), Center); }
@@ -405,10 +406,11 @@ struct App
             for (int i = 0; i < 6; i++) { float x = 547 + i * 37.3f; g.text(k[i], x, 446, 13, BLACK, Center); g.text(std::to_string(m.ivs[i]), x, 472, 17, BLACK, Center, true); }
         }
         const bool on = !m.empty;
-        std::pair<const char*, std::function<void()>> b[] = {{"Edit", [this] { edit(); }}, {held ? "Put back" : "Move", [this] { if (held) held.reset(); else { editing = false; pressSlot(); } }}, {"Copy", [this] { startCopy(); }}, {"More", [this] { actions(); }}, {"Save changes", [this] { askSave(); }}};
-        for (int i = 0; i < 5; i++) pill({32.f + i * 246, 536, 232, 56}, b[i].first, i == 4, b[i].second, i == 4 ? s.dirty() : i == 3 || on);
+        std::pair<const char*, std::function<void()>> b[] = {{on ? "Edit" : "New Pokémon", [this] { edit(); }}, {held ? "Put back" : "Move", [this] { if (held) held.reset(); else { editing = false; pressSlot(); } }}, {"Copy", [this] { startCopy(); }}, {"More", [this] { actions(); }}, {"Save changes", [this] { askSave(); }}};
+        for (int i = 0; i < 5; i++) pill({32.f + i * 246, 536, 232, 56}, b[i].first, i == 4, b[i].second, i == 4 ? s.dirty() : i == 3 || (i == 0 && !held) || on);
         if (held) hints({{"A", copying ? "Put the copy here" : "Put it here"}, {"LR", "Change box"}, {"B", "Cancel"}}, false);
-        else if (editing) hints({{"A", "Edit"}, {"X", "More"}, {"LR", "Change box"}, {"B", "Back"}}, false);
+        else if (editing) hints({{"A", on ? "Edit" : "New Pokémon"}, {"X", "More"}, {"LR", "Change box"}, {"B", "Back"}}, false);
+        else if (!on) hints({{"A", "New Pokémon"}, {"X", "More"}, {"LR", "Change box"}, {"B", "Back"}}, false);
         else hints({{"A", "Move"}, {"Y", "Edit"}, {"X", "More"}, {"LR", "Change box"}, {"B", "Back"}}, false);
     }
     std::vector<std::string> wrap(const std::string& t, float size, bool bold, float w)
@@ -422,7 +424,7 @@ struct App
     {
         hits.clear(); g.begin();
         switch (screen) { case Picker: drawPicker(); break; case Menu: drawMenu(); break; case Storage: drawStorage(); break; case Editor: drawEditor(); break; case Bag: drawBag(); break; default: drawSettings(); }
-        if (!note.empty() && SDL_GetTicks() < noteUntil) { const float w = g.width(note, 18, true) + 56; g.round({640 - w / 2, 606, w, 44}, 22, NAVY); g.text(note, 640, 628, 18, WHITE, Center, true); }
+        if (!note.empty() && SDL_GetTicks() < noteUntil) { const float w = g.width(note, 18, true) + 56, y = screen == Editor ? 12 : 606; g.round({640 - w / 2, y, w, 44}, 22, NAVY); g.text(note, 640, y + 22, 18, WHITE, Center, true); }
         if (list) { hits.clear(); drawList(); }
         if (report) { hits.clear(); drawReport(); }
         const std::string t = later ? busy : typing ? typing->title : message;
