@@ -19,6 +19,7 @@ class Gfx
 public:
     static constexpr int W = 1280, H = 720;
     bool init(SDL_Renderer*, const std::string& fonts);
+    void close(); // gives back the pictures and closes the artwork file
     void begin(); // works out how big the real screen is
     void quad(Rect, Col tl, Col tr, Col bl, Col br);
     void rect(Rect r, Col c) { quad(r, c, c, c, c); }

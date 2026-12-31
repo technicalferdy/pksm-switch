@@ -39,6 +39,12 @@ bool Gfx::init(SDL_Renderer* ren, const std::string& dir)
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     return true;
 }
+void Gfx::close()
+{
+    for (auto& [k, t] : cache) if (t.t) SDL_DestroyTexture(t.t);
+    for (auto* m : {&pics, &added}) { for (auto& [k, t] : *m) if (t.t) SDL_DestroyTexture(t.t); m->clear(); }
+    cache.clear(); order.clear(); index.clear(); if (art) { fclose(art); art = nullptr; }
+}
 void Gfx::begin()
 {
     int w, h; SDL_GetRendererOutputSize(r, &w, &h);

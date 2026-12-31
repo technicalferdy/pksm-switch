@@ -32,6 +32,7 @@ namespace platform
     bool network(); // turns Wi-Fi use on the first time it is needed
     uint32_t address(); // this device's own, in network byte order
     std::vector<uint32_t> broadcasts(); // addresses that reach every device on the network, in network byte order
+    void stopMusic(); // for good, before closing
     void playMusic(bool on); // the .mp3 files in the music folder, in a random order
     int songs();
     void holdHome(bool on); // keeps the HOME button from interrupting a save

@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "crash.hpp"
 #include <SDL.h>
 #ifdef __SWITCH__
 #include <switch.h>
@@ -10,6 +11,7 @@ int main(int argc, char** argv)
     for (int i = 1; i + 1 < argc; i += 2) { if (std::string(argv[i]) == "--shot") shot = argv[i + 1]; if (std::string(argv[i]) == "--keys") keys = argv[i + 1]; }
     std::deque<std::string> typed; for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--text") typed.push_back(argv[i + 1]);
     if (!platform::init(error)) { platform::exit(); return 1; }
+    crash::start("PKSM-NX 0.9.1");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) { platform::exit(); return 1; }
     SDL_InitSubSystem(SDL_INIT_AUDIO); // without sound, PKSM just has no music
 #ifdef __SWITCH__
@@ -81,9 +83,14 @@ int main(int argc, char** argv)
                 }
             }
         }
-        SDL_DestroyRenderer(ren);
+        crash::step("closing: music"); platform::stopMusic();
+        crash::step("closing: pictures"); a.g.close();
+        crash::step("closing: save");
     }
-    if (win) SDL_DestroyWindow(win);
-    SDL_Quit(); platform::exit();
+    if (ren) { crash::step("closing: drawing"); SDL_DestroyRenderer(ren); }
+    if (win) { crash::step("closing: window"); SDL_DestroyWindow(win); }
+    crash::step("closing: SDL"); SDL_Quit();
+    crash::step("closing: console services"); platform::exit();
+    crash::step("closed");
     return code;
 }
