@@ -27,7 +27,7 @@ int main(int argc, char** argv)
         {
             a.g.openArt(platform::resources() + "art.pak");
             i18n::init(pksm::Language::ENG);
-            a.saves = platform::listSaves();
+            a.loadChecker(); a.saves = platform::listSaves();
             code = 0;
             if (!shot.empty())
             {

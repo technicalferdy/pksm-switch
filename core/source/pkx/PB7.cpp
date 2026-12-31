@@ -772,9 +772,8 @@ namespace pksm
     {
         u16 tmpSpecies = u16(species());
         u8 form        = alternativeForm();
-        u8 formcount   = PersonalLGPE::formCount(tmpSpecies);
 
-        if (form && form < formcount)
+        if (form) // the LGPE table has no form counts; the index below is 0 when there are none
         {
             u16 backSpecies = tmpSpecies;
             tmpSpecies      = PersonalLGPE::formStatIndex(tmpSpecies);

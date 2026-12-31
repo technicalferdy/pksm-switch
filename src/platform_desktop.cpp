@@ -1,12 +1,16 @@
 #ifndef __SWITCH__
 #include "platform.hpp"
 #include "bank.hpp"
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 namespace fs = std::filesystem;
 bool platform::init(std::string&) { std::error_code e; fs::create_directories("data/backups", e); fs::create_directories("data/dumps", e); return true; }
+bool platform::network() { return true; }
+std::vector<uint32_t> platform::broadcasts() { return {htonl(INADDR_LOOPBACK), htonl(INADDR_BROADCAST)}; }
 void platform::holdHome(bool) {}
 std::string platform::dataFolder() { return "data/"; }
 bool platform::askText(const std::string&, std::string&, int, bool) { return false; }

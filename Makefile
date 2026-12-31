@@ -41,7 +41,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	pksm
 APP_TITLE	:=	PKSM (unofficial preview)
 APP_AUTHOR	:=	Unofficial port of FlagBrew PKSM
-APP_VERSION	:=	0.4.0
+APP_VERSION	:=	0.5.0
 BUILD		:=	build
 PKSMCORE	:=	core
 SOURCES		:=	src \

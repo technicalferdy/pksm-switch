@@ -28,6 +28,7 @@
 #include "pkx/PK8.hpp"
 #include "pkx/PK9.hpp"
 #include "sav/Sav.hpp"
+#include "utils/species9.hpp"
 #include "utils/crypto.hpp"
 #include "utils/endian.hpp"
 #include "utils/flagUtil.hpp"
@@ -287,6 +288,8 @@ namespace
 
 namespace pksm
 {
+    static constexpr u8 hyperTrainLookup[6] = {0, 1, 2, 5, 3, 4}; // the games order it HP, Atk, Def, SpA, SpD, Spe
+
     void PA9::encrypt(void)
     {
         if (!isEncrypted())
@@ -403,12 +406,12 @@ namespace pksm
 
     Species PA9::species(void) const
     {
-        return Species{LittleEndian::convertTo<u16>(data + 0x08)};
+        return Species{species9::toDex(LittleEndian::convertTo<u16>(data + 0x08))};
     }
 
     void PA9::species(Species v)
     {
-        LittleEndian::convertFrom<u16>(data + 0x08, u16(v));
+        LittleEndian::convertFrom<u16>(data + 0x08, species9::toGame(u16(v)));
     }
 
     u16 PA9::heldItem(void) const
@@ -535,12 +538,12 @@ namespace pksm
 
     Gender PA9::gender(void) const
     {
-        return Gender{u8((data[0x22] >> 2) & 0x3)};
+        return Gender{u8((data[0x22] >> 1) & 0x3)};
     }
 
     void PA9::gender(Gender v)
     {
-        data[0x22] = (data[0x22] & ~12) | ((u8(v) & 3) << 2);
+        data[0x22] = (data[0x22] & ~6) | ((u8(v) & 3) << 1);
     }
 
     bool PA9::isAlpha(void) const
@@ -736,12 +739,12 @@ namespace pksm
 
     bool PA9::hyperTrain(Stat stat) const
     {
-        return (data[0x126] & (1 << u8(stat))) != 0;
+        return (data[0x126] & (1 << hyperTrainLookup[u8(stat)])) != 0;
     }
 
     void PA9::hyperTrain(Stat stat, bool v)
     {
-        data[0x126] = (data[0x126] & ~(1 << u8(stat))) | (v ? (1 << u8(stat)) : 0);
+        data[0x126] = (data[0x126] & ~(1 << hyperTrainLookup[u8(stat)])) | (v ? (1 << hyperTrainLookup[u8(stat)]) : 0);
     }
 
     PKXHandler PA9::currentHandler(void) const
@@ -969,7 +972,15 @@ namespace pksm
 
     u16 PA9::formSpecies(void) const
     {
-        return u16(species());
+        const u16 base = u16(species()), form = alternativeForm();
+        if (form && form < PersonalZA::formCount(base))
+        {
+            if (const u16 index = PersonalZA::formStatIndex(base))
+            {
+                return index + form - 1;
+            }
+        }
+        return base;
     }
 
     u16 PA9::statImpl(Stat stat) const

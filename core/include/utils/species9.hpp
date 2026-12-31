@@ -1,0 +1,42 @@
+// Added for PKSM for Switch. Scarlet, Violet and Legends: Z-A number their newest species differently from the Pokédex.
+// Tables from PKHeX's SpeciesConverter.cs (GPLv3).
+#ifndef SPECIES9_HPP
+#define SPECIES9_HPP
+
+#include "utils/coretypes.h"
+#include <iterator>
+
+namespace pksm::species9
+{
+    inline constexpr int FIRST = 917;
+    inline constexpr signed char TO_GAME[] = {
+        1, 1, 1, 1, 33, 33, 33, 21, 21, 44, 44, 7, 7, 7, 29, 31, 31, 31,
+        68, 68, 68, 2, 2, 17, 17, 30, 30, 24, 24, 28, 28, 58, 58, 12, -13, -13,
+        -31, -31, -29, -29, 43, 43, 43, -31, -31, -3, -30, -30, -23, -23, -14, -24, -3, -3,
+        -47, -47, -12, -27, -27, -44, -46, -26, 31, 29, -53, -65, 25, -6, -3, -7, -4, -4,
+        -8, -4, 1, -3, -3, -6, -4, -47, -47, -47, -23, -23, -5, -7, -9, -7, -20, -13,
+        -9, -9, -29, -23, 1, 12, 12, 0, 0, 0, -6, 5, -6, -3, -3, -2, -4, -3,
+        -3,
+    };
+    inline constexpr signed char TO_DEX[] = {
+        65, -1, -1, -1, -1, 31, 31, 47, 47, 29, 29, 53, 31, 31, 46, 44, 30, 30,
+        -7, -7, -7, 13, 13, -2, -2, 23, 23, 24, -21, -21, 27, 27, 47, 47, 47, 26,
+        14, -33, -33, -33, -17, -17, 3, -29, 12, -12, -31, -31, -31, 3, 3, -24, -24, -44,
+        -44, -30, -30, -28, -28, 23, 23, 6, 7, 29, 8, 3, 4, 4, 20, 4, 23, 6,
+        3, 3, 4, -1, 13, 9, 7, 5, 7, 9, 9, -43, -43, -43, -68, -68, -68, -58,
+        -58, -25, -29, -31, 6, -1, 6, 0, 0, 0, 3, 3, 4, 2, 3, 3, -5, -12,
+        -12,
+    };
+    constexpr u16 toGame(u16 dex)
+    {
+        const int i = dex - FIRST;
+        return i < 0 || i >= int(std::size(TO_GAME)) ? dex : u16(dex + TO_GAME[i]);
+    }
+    constexpr u16 toDex(u16 game)
+    {
+        const int i = game - FIRST;
+        return i < 0 || i >= int(std::size(TO_DEX)) ? game : u16(game + TO_DEX[i]);
+    }
+}
+
+#endif
