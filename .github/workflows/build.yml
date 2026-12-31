@@ -37,10 +37,13 @@ jobs:
           mkdir -p romfs/i18n && for l in fre ger ita jpn spa; do cp -R "core/strings/$l" romfs/i18n/; done
           make -j"$(nproc)" APP_TITLE="PKSM-NX" APP_VERSION="${{ steps.v.outputs.version }}"
           ls -l pksm.nro
+          /opt/devkitpro/devkitA64/bin/aarch64-none-elf-nm -n -C pksm.elf | gzip -9 > symbols.txt.gz # to read the addresses in a crash log
       - uses: actions/upload-artifact@v4
         with:
           name: pksm-nx-${{ steps.v.outputs.version }}
-          path: pksm.nro
+          path: |
+            pksm.nro
+            symbols.txt.gz
       - name: Release a new version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,4 +52,4 @@ jobs:
           api="https://api.github.com/repos/$GITHUB_REPOSITORY/releases"; auth="Authorization: Bearer $GH_TOKEN"
           if curl -sf -H "$auth" "$api/tags/$V" > /dev/null; then echo "$V is already out"; exit 0; fi
           id=$(curl -sf -H "$auth" "$api" -d "{\"tag_name\":\"$V\",\"target_commitish\":\"$GITHUB_SHA\",\"name\":\"PKSM-NX ${V#v}\",\"body\":\"Copy pksm.nro into the switch folder on the SD card.\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-          curl -sf -H "$auth" -H "Content-Type: application/octet-stream" --data-binary @pksm.nro "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=pksm.nro" > /dev/null
+          for f in pksm.nro symbols.txt.gz; do curl -sf -H "$auth" -H "Content-Type: application/octet-stream" --data-binary @$f "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$f" > /dev/null; done

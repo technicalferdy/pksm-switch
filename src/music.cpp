@@ -51,6 +51,11 @@ int platform::songs()
     }
     return int(files.size());
 }
+void platform::stopMusic()
+{
+    if (device) { SDL_PauseAudioDevice(device, 1); SDL_CloseAudioDevice(device); device = 0; }
+    if (open) { drmp3_uninit(&song); open = false; }
+}
 void platform::playMusic(bool on)
 {
     if (!songs()) return;
