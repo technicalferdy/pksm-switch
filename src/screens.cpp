@@ -535,7 +535,12 @@ void App::drawSettings()
 }
 
 // ---- legality
-void App::setLanguage(Language l) { if (l != Language::ENG) i18n::init(l); LANG = l; }
+void App::setLanguage(Language l)
+{
+    static const std::map<int, std::string> folder = {{1, "jpn"}, {3, "fre"}, {4, "ita"}, {5, "ger"}, {7, "spa"}};
+    if (auto f = folder.find(int(u8(l))); f != folder.end()) { std::vector<uint8_t> d; if (!readFile(platform::resources() + "i18n/" + f->second + "/species.txt", d)) { l = Language::ENG; say("Those names aren't in this build, so PKSM is using English."); } else i18n::init(l); }
+    LANG = l;
+}
 void App::loadSettings()
 {
     std::vector<uint8_t> d; if (!readFile(platform::dataFolder() + "settings.txt", d)) return;

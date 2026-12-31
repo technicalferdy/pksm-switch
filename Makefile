@@ -182,7 +182,7 @@ $(BUILD): romfsdata
 # Copies PKSM-Core's species data and the languages the app offers into romfs
 romfsdata:
 	@mkdir -p $(ROMFS)/i18n $(ROMFS)/personal
-	@for lang in eng; do cp -R $(PKSMCORE)/strings/$$lang $(ROMFS)/i18n/; done
+	@for lang in eng fre ger ita jpn spa; do cp -R $(PKSMCORE)/strings/$$lang $(ROMFS)/i18n/; done
 	@cp $(PKSMCORE)/personals/* $(ROMFS)/personal/
 
 
