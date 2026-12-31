@@ -1,0 +1,29 @@
+#ifndef __SWITCH__
+#include "platform.hpp"
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+namespace fs = std::filesystem;
+bool platform::init(std::string&) { return true; }
+void platform::exit() {}
+std::string platform::resources() { return "romfs/"; }
+uint32_t platform::buttons() { return 0; }
+std::vector<SaveEntry> platform::listSaves()
+{
+    std::vector<SaveEntry> v;
+    std::error_code ec;
+    for (auto& f : fs::directory_iterator("saves", ec))
+        if (f.is_regular_file() && f.path().filename().string()[0] != '.')
+            v.push_back({"saves folder", f.path().stem().string(), 0, {0, 0}, f.path().string()});
+    std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.title < b.title; });
+    return v;
+}
+bool platform::readSave(const SaveEntry& s, std::vector<uint8_t>& out, std::string& error)
+{
+    std::ifstream f(s.path, std::ios::binary);
+    if (!f) { error = "Could not open the file."; return false; }
+    out.assign(std::istreambuf_iterator<char>(f), {});
+    return true;
+}
+#endif

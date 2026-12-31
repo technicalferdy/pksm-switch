@@ -1,0 +1,121 @@
+#ifdef __SWITCH__
+#include "platform.hpp"
+#include <cstdio>
+#include <dirent.h>
+#include <switch.h>
+namespace
+{
+    // The file we expect, or else the only .sav in the save, in case a game names it differently.
+    std::string findFile(const std::string& expected)
+    {
+        const std::string root = "save:/";
+        if (FILE* f = fopen((root + expected).c_str(), "rb")) { fclose(f); return root + expected; }
+        std::string found;
+        if (DIR* d = opendir(root.c_str()))
+        {
+            while (dirent* e = readdir(d))
+            {
+                const std::string n = e->d_name;
+                if (n.size() > 4 && n.compare(n.size() - 4, 4, ".sav") == 0) { if (!found.empty()) { found.clear(); break; } found = root + n; }
+            }
+            closedir(d);
+        }
+        return found;
+    }
+
+    PadState pad; PadRepeater repeat;
+    bool account = false;
+    struct Title { u64 id; const char *name, *file; };
+    constexpr Title TITLES[] = {
+        {0x010003F003A34000, "Let's Go, Pikachu!", "savedata.bin"}, {0x0100187003A36000, "Let's Go, Eevee!", "savedata.bin"},
+        {0x0100ABF008968000, "Sword", "main"}, {0x01008DB008C2C000, "Shield", "main"},
+        {0x0100000011D90000, "Brilliant Diamond", "SaveData.bin"}, {0x010018E011D92000, "Shining Pearl", "SaveData.bin"},
+        {0x01001F5010DFA000, "Legends: Arceus", "main"}, {0x0100A3D008C5C000, "Scarlet", "main"},
+        {0x01008F6008C5E000, "Violet", "main"}, {0x0100F43008C44000, "Legends: Z-A", "main"},
+        // The 2026 releases: each language is its own game. The files are plain Game Boy Advance saves.
+        {0x0100554023408000, "FireRed", "FireRed_e.sav"}, {0x010034D02340E000, "LeafGreen", "LeafGreen_e.sav"},
+        {0x0100EB702342C000, "FireRed (Spanish)", "FireRed_s.sav"}, {0x01002B5023434000, "LeafGreen (Spanish)", "LeafGreen_s.sav"},
+        {0x01007F8023416000, "FireRed (German)", "FireRed_d.sav"}, {0x0100FD6023430000, "LeafGreen (German)", "LeafGreen_d.sav"},
+        {0x010092302342A000, "FireRed (Italian)", "FireRed_i.sav"}, {0x01005C7023432000, "LeafGreen (Italian)", "LeafGreen_i.sav"},
+        {0x01004B3023412000, "FireRed (French)", "FireRed_f.sav"}, {0x010087C02342E000, "LeafGreen (French)", "LeafGreen_f.sav"},
+        {0x01006FA0233F8000, "FireRed (Japanese)", "FireRed_j.sav"}, {0x0100F1E0233FA000, "LeafGreen (Japanese)", "LeafGreen_j.sav"}};
+
+    // Always the read-only mount: this version cannot change a save.
+    bool mount(u64 app, AccountUid uid, Result& rc)
+    {
+        FsFileSystem fs;
+        if (R_FAILED(rc = fsOpen_SaveDataReadOnly(&fs, app, uid))) return false;
+        return fsdevMountDevice("save", fs) != -1;
+    }
+}
+bool platform::init(std::string& error)
+{
+    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+    padInitializeDefault(&pad);
+    padRepeaterInitialize(&repeat, 20, 5);
+    if (R_FAILED(romfsInit())) { error = "Could not open the app's own files."; return false; }
+    account = R_SUCCEEDED(accountInitialize(AccountServiceType_System)) || R_SUCCEEDED(accountInitialize(AccountServiceType_Application));
+    return true;
+}
+void platform::exit() { if (account) accountExit(); romfsExit(); }
+std::string platform::resources() { return "romfs:/"; }
+uint32_t platform::buttons()
+{
+    padUpdate(&pad);
+    constexpr u64 dirs = HidNpadButton_AnyUp | HidNpadButton_AnyDown | HidNpadButton_AnyLeft | HidNpadButton_AnyRight;
+    padRepeaterUpdate(&repeat, padGetButtons(&pad) & dirs);
+    const u64 k = padGetButtonsDown(&pad) | padRepeaterGetButtons(&repeat);
+    uint32_t r = 0;
+    auto map = [&](u64 from, uint32_t to) { if (k & from) r |= to; };
+    map(HidNpadButton_A, BtnA); map(HidNpadButton_B, BtnB); map(HidNpadButton_X, BtnX); map(HidNpadButton_Y, BtnY);
+    map(HidNpadButton_L, BtnL); map(HidNpadButton_R, BtnR); map(HidNpadButton_Plus, BtnPlus);
+    map(HidNpadButton_AnyUp, BtnUp); map(HidNpadButton_AnyDown, BtnDown); map(HidNpadButton_AnyLeft, BtnLeft); map(HidNpadButton_AnyRight, BtnRight);
+    return r;
+}
+std::vector<SaveEntry> platform::listSaves()
+{
+    std::vector<SaveEntry> v;
+    AccountUid ids[ACC_USER_LIST_SIZE]; s32 n = 0;
+    if (!account || R_FAILED(accountListAllUsers(ids, ACC_USER_LIST_SIZE, &n))) return v;
+    for (s32 i = 0; i < n; i++)
+    {
+        std::string name = "User " + std::to_string(i + 1);
+        AccountProfile p; AccountProfileBase base;
+        if (R_SUCCEEDED(accountGetProfile(&p, ids[i])))
+        {
+            if (R_SUCCEEDED(accountProfileGet(&p, nullptr, &base)) && base.nickname[0]) name = base.nickname;
+            accountProfileClose(&p);
+        }
+        for (auto& t : TITLES)
+        {
+            Result rc;
+            const bool ok = mount(t.id, ids[i], rc);
+            if (ok) fsdevUnmountDevice("save");
+            // Error 2002-1002 just means this user has no save for this game. Anything else gets shown.
+            else if (R_SUCCEEDED(rc) || (R_MODULE(rc) == 2 && R_DESCRIPTION(rc) == 1002)) continue;
+            v.push_back({name, t.name, t.id, {ids[i].uid[0], ids[i].uid[1]}, t.file, !ok});
+        }
+    }
+    return v;
+}
+bool platform::readSave(const SaveEntry& s, std::vector<uint8_t>& out, std::string& error)
+{
+    AccountUid uid; uid.uid[0] = s.uid[0]; uid.uid[1] = s.uid[1];
+    Result rc = 0;
+    if (!mount(s.app, uid, rc))
+    {
+        char b[96]; snprintf(b, sizeof b, "Could not open the save (error %04d-%04d). Is the game running?", 2000 + R_MODULE(rc), R_DESCRIPTION(rc));
+        error = b; return false;
+    }
+    bool ok = false;
+    if (FILE* f = fopen(findFile(s.path).c_str(), "rb"))
+    {
+        fseek(f, 0, SEEK_END); long size = ftell(f); rewind(f);
+        if (size > 0 && size < 0x1000000) { out.resize(size); ok = fread(out.data(), 1, size, f) == size_t(size); }
+        fclose(f);
+    }
+    fsdevUnmountDevice("save");
+    if (!ok) error = "The save opened, but its file could not be read.";
+    return ok;
+}
+#endif
