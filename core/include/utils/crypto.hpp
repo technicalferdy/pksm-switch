@@ -138,6 +138,19 @@ namespace pksm::crypto
             void encrypt();
             void decrypt();
 
+            // PKSM-NX: a block that is only a yes or no; false when this isn't one
+            bool boolean(bool to)
+            {
+                decrypt();
+                if (type != SCBlockType::Bool1 && type != SCBlockType::Bool2)
+                {
+                    return false;
+                }
+                type              = to ? SCBlockType::Bool2 : SCBlockType::Bool1;
+                data[myOffset + 4] = u8(type);
+                return true;
+            }
+
             u8* decryptedData()
             {
                 decrypt();

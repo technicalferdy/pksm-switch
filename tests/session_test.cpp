@@ -1,5 +1,6 @@
 // Tests editing, the bank and the safe-save steps on made-up saves, including writes that fail on purpose.
 #include "session.hpp"
+#include "details.hpp"
 #include "pkx/PKX.hpp"
 #include "utils/i18n.hpp"
 #include <cstdio>
@@ -117,6 +118,22 @@ static void extras(const char* violet, const char* fire)
     CHECK(s.deleteBank("Second") == ""); CHECK(Session::bankNames().size() == 1); CHECK(s.renameBank("Mine") == ""); CHECK(s.bankName == "Mine" && s.mon({true, 2, 6}).nickname == names[0]);
     { Session t; t.bankName = "Mine"; CHECK(t.open(e) == ""); CHECK(t.mon({true, 2, 6}).nickname == names[0]); }
 }
+// What 0.9 added: trades, box names and unlocking. The details were also compared with PKHeX, byte for byte.
+static void trades(const char* violet)
+{
+    printf("Trades, box names and unlocking\n"); fs::remove_all("tmp"); fs::create_directories("tmp/banks"); std::string b;
+    readFile(violet, console); SaveEntry e; e.title = "Violet"; e.path = violet; Session s; CHECK(s.open(e) == ""); const std::string me = s.sav().otName();
+    auto now = [&](Place p) { return s.get(p)->rawData()[0xC4]; };
+    auto p = s.create(pksm::Species::Pikachu); CHECK(p->rawData()[0x20] == p->rawData()[0x21]); p->TID(s.sav().TID() + 1); Session::setTrainerName(*p, "Misty");
+    const Place bank{true, 0, 0}, spot{false, 25, 0}, next{false, 25, 1}; CHECK(s.edit(bank, *p) == ""); CHECK(details::holder(*s.get(bank)) == "");
+    CHECK(s.copy(bank, spot) == ""); CHECK(details::holder(*s.get(spot)) == me && now(spot) == 1 && s.get(spot)->otName() == "Misty"); CHECK(details::holder(*s.get(bank)) == "");
+    CHECK(s.moveGroup({bank}, {next}, false) == ""); CHECK(details::holder(*s.get(next)) == me && now(next) == 1);
+    auto q = s.create(pksm::Species::Pikachu); CHECK(s.edit(bank, *q) == ""); CHECK(s.move(bank, spot) == ""); CHECK(details::holder(*s.get(spot)) == "" && now(spot) == 0); // its own trainer's
+    for (int i = 0; i < 6; i++) { CHECK(details::mark(*q, i) == 0); details::nextMark(*q, i); details::nextMark(*q, i); } for (int i = 0; i < 6; i++) CHECK(details::mark(*q, i) == 2);
+    CHECK(s.renameBox(3, "Sixteen letters!") == ""); CHECK(s.gameBoxName(3) == "Sixteen letters!" && s.gameBoxName(4) != "Sixteen letters!");
+    CHECK(s.unlocks().size() == 7); for (auto& [i, n] : s.unlocks()) s.unlock(i);
+    CHECK(s.save(b) == ""); Session r; CHECK(r.open(e) == ""); CHECK(r.gameBoxName(3) == "Sixteen letters!"); CHECK(details::holder(*r.get(next)) == me);
+}
 
 int main(int c, char** v)
 {
@@ -128,6 +145,6 @@ int main(int c, char** v)
         readFile("tmp/banks/Main.pknx", d); d[500] ^= 1; writeFile("tmp/banks/Main.pknx", d); Session t; t.open(e); CHECK(!t.bank.usable()); CHECK(t.copy({false, 0, 0}, {true, 0, 0}) != ""); std::string b; CHECK(t.save(b) == ""); Bytes n; readFile("tmp/banks/Main.pknx", n); CHECK(n == d);
     }
     run(v[2], "FireRed", true); run(v[3], "Let's Go", false);
-    extras(v[1], v[2]);
+    extras(v[1], v[2]); trades(v[1]);
     fs::remove_all("tmp"); printf("%d checks, %d failed\n", done, bad); return bad != 0;
 }

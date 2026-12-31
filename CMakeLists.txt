@@ -15,24 +15,26 @@ find_package(SDL2 REQUIRED)
 add_custom_target(romfsdata ALL
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/romfs/fonts ${CMAKE_BINARY_DIR}/run/romfs/fonts
   COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/romfs/credits.txt ${CMAKE_BINARY_DIR}/run/romfs/credits.txt
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/romfs/scripts ${CMAKE_BINARY_DIR}/run/romfs/scripts
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/romfs/licenses ${CMAKE_BINARY_DIR}/run/romfs/licenses
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/core/strings ${CMAKE_BINARY_DIR}/run/romfs/i18n
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/core/personals ${CMAKE_BINARY_DIR}/run/romfs/personal)
-file(GLOB APP_SRC src/*.cpp)
+file(GLOB APP_SRC src/*.cpp src/*.c)
 if(EXISTS ${CMAKE_SOURCE_DIR}/romfs/art.pak)
   configure_file(romfs/art.pak ${CMAKE_BINARY_DIR}/run/romfs/art.pak COPYONLY)
 endif()
 add_executable(pksm ${APP_SRC})
+set_source_files_properties(src/picoc_all.c PROPERTIES COMPILE_OPTIONS "-funsigned-char") # as on the consoles the scripts were written for
 target_include_directories(pksm PRIVATE src third_party ${SDL2_INCLUDE_DIRS})
 target_link_libraries(pksm PRIVATE pksmcore SDL2::SDL2)
 set_target_properties(pksm PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/run)
 add_dependencies(pksm romfsdata)
-add_executable(make_test_save EXCLUDE_FROM_ALL tools/make_test_save.cpp src/session.cpp src/bank.cpp src/save_view.cpp src/platform_desktop.cpp src/platform_common.cpp)
+add_executable(make_test_save EXCLUDE_FROM_ALL tools/make_test_save.cpp src/session.cpp src/details.cpp src/bank.cpp src/save_view.cpp src/platform_desktop.cpp src/platform_common.cpp)
 target_include_directories(make_test_save PRIVATE src)
 target_link_libraries(make_test_save PRIVATE pksmcore)
-add_executable(session_test EXCLUDE_FROM_ALL tests/session_test.cpp src/session.cpp src/bank.cpp src/save_view.cpp)
+add_executable(session_test EXCLUDE_FROM_ALL tests/session_test.cpp src/session.cpp src/details.cpp src/bank.cpp src/save_view.cpp)
 target_include_directories(session_test PRIVATE src)
 target_link_libraries(session_test PRIVATE pksmcore)
-add_executable(compare_pkhex EXCLUDE_FROM_ALL tests/compare_pkhex.cpp src/session.cpp src/bank.cpp src/save_view.cpp src/platform_desktop.cpp src/platform_common.cpp)
+add_executable(compare_pkhex EXCLUDE_FROM_ALL tests/compare_pkhex.cpp src/session.cpp src/details.cpp src/bank.cpp src/save_view.cpp src/platform_desktop.cpp src/platform_common.cpp)
 target_include_directories(compare_pkhex PRIVATE src)
 target_link_libraries(compare_pkhex PRIVATE pksmcore)

@@ -65,6 +65,17 @@ public:
     std::unique_ptr<pksm::PKX> create(pksm::Species); // a new one, caught by this save's own trainer
     pksm::Language language() const; // the game's language
     std::string dump(Place, std::string& where);
+    void arrive(pksm::PKX&); // records this save's trainer as the one who has it now
+    std::vector<std::pair<int, std::string>> unlocks(); // Scarlet and Violet's extras; empty for other games
+    int unlock(int which); // how many things it changed
+    int boxNameLength() const; // 0: this game's boxes have no names
+    std::string renameBox(int box, const std::string&);
+
+    // Around a script: the save and bank as they were, to go back to.
+    struct Snapshot { std::vector<uint8_t> file; Bank bank; bool changed; size_t from = 0, to = 0; }; // from, to: a part that is different every time
+    Snapshot snapshot();
+    void revert(const Snapshot&);
+    std::string settle(const Snapshot&, bool& same); // reads the save afresh after a script; "" or what is wrong with it
 
     std::string save(std::string& backup);              // the whole safe-save sequence
     std::string restore(const std::string& backupFile); // puts a backup into the game, after backing up what is there

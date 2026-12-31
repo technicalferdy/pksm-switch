@@ -113,7 +113,8 @@ namespace pksm
 
     void Sav5::BP(u32 v)
     {
-        LittleEndian::convertFrom<u32>(&data[BattleSubway], v);
+        // PKSM-NX: two bytes, not four; what follows belongs to something else
+        LittleEndian::convertFrom<u16>(&data[BattleSubway], u16(v > 9999 ? 9999 : v));
     }
 
     u8 Sav5::badges(void) const

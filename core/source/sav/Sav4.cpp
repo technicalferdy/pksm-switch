@@ -250,7 +250,8 @@ namespace pksm
 
     void Sav4::BP(u32 v)
     {
-        LittleEndian::convertFrom<u32>(&data[Trainer1 + 0x20], v);
+        // PKSM-NX: two bytes, not four; what follows belongs to something else
+        LittleEndian::convertFrom<u16>(&data[Trainer1 + 0x20], u16(v > 50000 ? 50000 : v));
     }
 
     u8 Sav4::badges(void) const

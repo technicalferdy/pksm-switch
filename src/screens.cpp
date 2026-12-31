@@ -1,5 +1,6 @@
 // The list picker, typing, storage actions, the editor, the bag and settings.
 #include "app.hpp"
+#include "details.hpp"
 #include "pkx/PB7.hpp"
 #include "pkx/PK3.hpp"
 #include "pkx/PK8.hpp"
@@ -120,6 +121,7 @@ void App::boxTools()
 {
     const bool party = side && box[1] == s.partyBox(); std::vector<std::pair<int, std::string>> o = {{4, "Go to a box"}, {1, "Filter"}, {2, "Sort"}, {8, "Check this whole box"}};
     if (!side && s.bank.usable()) o.push_back({3, "Name this bank box"});
+    if (side && !party && s.editable() && s.boxNameLength()) o.push_back({3, "Name this box"});
     if (!party) { o.push_back({5, "Swap this bank box with this game box"}); o.push_back({6, "Release everything in this box"}); }
     o.push_back({7, "Banks"});
     choose("Box tools", o, 4, [this](int i) {
@@ -127,6 +129,7 @@ void App::boxTools()
         if (i == 1) filterMenu();
         if (i == 7) banks();
         if (i == 8) checkBox();
+        if (i == 3 && side) { ask("Name for this box", s.gameBoxName(box[1]), s.boxNameLength(), false, [this](std::string t) { show(s.renameBox(box[1], t)); }); return; }
         if (i == 3) ask("Name for this box", s.bank.boxName(box[0]), 20, false, [this](std::string t) { s.bank.boxName(box[0], t); });
         if (i == 2) sortMenu();
         if (i != 5 && i != 6) return;
@@ -258,7 +261,7 @@ void App::drawRows(const std::vector<Row>& v, Rect a)
 }
 
 // ---- editor
-std::vector<App::Row> App::rows() { return tab == 0 ? mainRows() : tab == 1 ? statRows() : tab == 2 ? moveRows() : tab == 3 ? miscRows() : metRows(); }
+std::vector<App::Row> App::rows() { return tab == 0 ? mainRows() : tab == 1 ? statRows() : tab == 2 ? moveRows() : tab == 3 ? miscRows() : tab == 4 ? metRows() : moreRows(); }
 #define DID(...) [=, this] { __VA_ARGS__; pkChanged = true; }
 std::vector<App::Row> App::mainRows()
 {
@@ -277,7 +280,15 @@ std::vector<App::Row> App::mainRows()
     v.push_back({"Gender", p->gender() == Gender::Male ? "Male ♂" : p->gender() == Gender::Female ? "Female ♀" : "None", both ? std::function<void(int)>([=, this](int) { const bool sh = p->shiny(); p->gender(p->gender() == Gender::Male ? Gender::Female : Gender::Male); Session::setShiny(*p, sh); pkChanged = true; }) : nullptr, {}});
     if (v.back().nudge) v.back().open = [f = v.back().nudge] { f(1); };
     v.push_back({"Shiny", p->shiny() ? "Yes" : "No", [=, this](int) { Session::setShiny(*p, !p->shiny()); pkChanged = true; }, {}});
-    v.push_back({"Nature", p->nature().localize(LANG), {}, [=, this] { std::vector<std::pair<int, std::string>> o; for (int i = 0; i < 25; i++) o.push_back({i, Nature(u8(i)).localize(LANG)}); std::sort(o.begin(), o.end(), byName); choose("Nature", o, int(p->nature()), [=, this](int i) { p->nature(Nature(u8(i))); pkChanged = true; }); }});
+    const bool mints = !details::where(*p).holderLanguage ? false : true; // from Sword and Shield on, a mint changes the stats and leaves the nature
+    auto naturePick = [=, this](const std::string& what, u8 now, std::function<void(u8)> f) { std::vector<std::pair<int, std::string>> o; for (int i = 0; i < 25; i++) o.push_back({i, Nature(u8(i)).localize(LANG)}); std::sort(o.begin(), o.end(), byName); choose(what, o, now, [=, this](int i) { f(u8(i)); pkChanged = true; }); };
+    if (mints)
+    {
+        auto d = p->rawData(); const u8 born = d[0x20], stats = d[0x21];
+        v.push_back({"Nature", Nature(born).localize(LANG), {}, [=] { naturePick("Nature", born, [=](u8 n) { d[0x20] = d[0x21] = n; }); }});
+        v.push_back({"Nature from a mint", stats == born ? "None" : Nature(stats).localize(LANG), {}, [=] { naturePick("Stats grow as if its nature were", stats, [=](u8 n) { d[0x21] = n; }); }});
+    }
+    else v.push_back({"Nature", p->nature().localize(LANG), {}, [=, this] { std::vector<std::pair<int, std::string>> o; for (int i = 0; i < 25; i++) o.push_back({i, Nature(u8(i)).localize(LANG)}); std::sort(o.begin(), o.end(), byName); choose("Nature", o, int(p->nature()), [=, this](int i) { p->nature(Nature(u8(i))); pkChanged = true; }); }});
     v.push_back({"Ability", p->ability().localize(LANG), {}, [=, this] {
         std::vector<std::pair<int, std::string>> o; int now = 0; for (int i = 0; i < (g3 ? 2 : 3); i++) { auto a = p->abilities(u8(i)); if (a == Ability::None || (i == 1 && a == p->abilities(0))) continue; o.push_back({i, a.localize(LANG) + (i == 2 ? " (hidden)" : "")}); if (a == p->ability()) now = i; }
         choose("Ability", o, now, [=, this](int i) { p->setAbility(u8(i)); pkChanged = true; }); }});
@@ -351,6 +362,16 @@ std::vector<App::Row> App::miscRows()
     v.push_back({"Trainer ID", num(id), {}, [=, this] { askNumber("Trainer ID", id, six ? 999999 : 65535, [=](int64_t n) { set(n, sid); }); }});
     v.push_back({"Secret ID", num(sid), {}, [=, this] { askNumber("Secret ID", sid, six ? 4293 : 65535, [=](int64_t n) { set(id, n); }); }});
     v.push_back({"Make it this save's own", "", {}, [this] { s.setMine(*pk); pkChanged = true; say("It now has this save's trainer."); }});
+    if (const auto& w = details::where(*p); w.holderName) // who it was traded to
+    {
+        auto d = p->rawData(); const std::string now = details::holder(*p);
+        v.push_back({"Traded to", now.empty() ? "Nobody" : now, {}, [=, this] { ask("Traded to. Leave empty for nobody", now, 12, false, [=, this](std::string t) { details::holder(*p, t); if (t.empty()) d[w.holderGender] = d[w.holderIsNow] = d[w.holderFriend] = 0; else if (now.empty()) { d[w.holderIsNow] = 1; d[w.holderFriend] = p->baseFriendship(); if (w.holderLanguage) d[w.holderLanguage] = u8(s.language()); } pkChanged = true; }); }});
+        if (!now.empty())
+        {
+            v.push_back({"Is with", d[w.holderIsNow] ? now : p->otName(), [=, this](int) { d[w.holderIsNow] = !d[w.holderIsNow]; pkChanged = true; }, {}});
+            v.push_back({"Their gender", d[w.holderGender] ? "Female ♀" : "Male ♂", [=, this](int) { d[w.holderGender] = !d[w.holderGender]; pkChanged = true; }, {}});
+        }
+    }
     v.push_back({"Friendship", num(p->currentFriendship()), [=, this](int d) { p->currentFriendship(u8(std::clamp(p->currentFriendship() + d * 5, 0, 255))); pkChanged = true; }, [=, this] { askNumber("Friendship", p->currentFriendship(), 255, [=, this](int64_t n) { p->currentFriendship(u8(n)); pkChanged = true; }); }});
     if (!g3 || true) v.push_back({"Language", languageName(int(u8(p->language()))), {}, [=, this] {
         std::vector<std::pair<int, std::string>> o; for (int i = 1; i < 11; i++) if (i != 6 && (!g3 || i < 8)) o.push_back({i, languageName(i)});
@@ -374,10 +395,17 @@ std::vector<App::Row> App::metRows()
     if (g > Generation::THREE) { v.push_back(place("Egg from", p->eggLocation(), [p](u16 x) { p->eggLocation(x); })); v.push_back(date("Egg on", p->eggDate(), [p](Date d) { p->eggDate(d); })); }
     v.push_back({"Is an egg", p->egg() ? "Yes" : "No", [=, this](int) { p->egg(!p->egg()); pkChanged = true; }, {}});
     if (k != "pk9" && k != "pa9" && k != "pa8" && k != "pb7") v.push_back({"Pokérus", p->pkrs() ? p->pkrsDays() ? "Infected" : "Cured" : "No", [=, this](int) { if (!p->pkrs()) p->pkrs(0x14); else if (p->pkrsDays()) p->pkrsDays(0); else p->pkrs(0); pkChanged = true; }, {}});
+    return v;
+}
+std::vector<App::Row> App::moreRows()
+{
+    auto* p = pk.get(); std::vector<Row> v; const auto g = p->generation(); const std::string k = Bank::kind(*p);
     if (g <= Generation::SEVEN && g > Generation::TWO) v.push_back({"Hidden Power", p->hpType().localize(LANG), {}, [=, this] { std::vector<std::pair<int, std::string>> o; for (int i = 1; i < 17; i++) o.push_back({i - 1, Type(u8(i)).localize(LANG)}); choose("Hidden Power. This changes its IVs a little", o, 0, [=, this](int i) { p->hpType(Type(u8(i + 1))); pkChanged = true; }); }});
     if (k == "pk8")
     {
         auto* q = static_cast<PK8*>(p);
+        v.push_back({"Gigantamax", q->canGiga() ? "Yes" : "No", [=, this](int) { q->canGiga(!q->canGiga()); pkChanged = true; }, {}});
+        v.push_back({"Dynamax level", num(q->dynamaxLevel()), [=, this](int d) { q->dynamaxLevel(u8(std::clamp(q->dynamaxLevel() + d, 0, 10))); pkChanged = true; }, {}});
         v.push_back({"Fullness", num(q->fullness()), [=, this](int d) { q->fullness(u8(std::clamp(q->fullness() + d * 5, 0, 255))); pkChanged = true; }, [=, this] { askNumber("Fullness", q->fullness(), 255, [=, this](int64_t n) { q->fullness(u8(n)); pkChanged = true; }); }});
         v.push_back({"Enjoyment", num(q->enjoyment()), [=, this](int d) { q->enjoyment(u8(std::clamp(q->enjoyment() + d * 5, 0, 255))); pkChanged = true; }, [=, this] { askNumber("Enjoyment", q->enjoyment(), 255, [=, this](int64_t n) { q->enjoyment(u8(n)); pkChanged = true; }); }});
     }
@@ -387,9 +415,45 @@ std::vector<App::Row> App::metRows()
         auto name = [](u8 t) { return t == 99 ? std::string("Stellar") : Type(t).localize(LANG); };
         v.push_back({"Tera type", name(now), {}, [=, this] { std::vector<std::pair<int, std::string>> o; for (int i = 0; i < 18; i++) o.push_back({i, name(u8(i))}); o.push_back({99, "Stellar"}); choose("Tera type", o, now, [=, this](int i) { q->teraTypeOverride(u8(i)); pkChanged = true; }); }});
     }
+    if (k == "pk9")
+    {
+        auto d = p->rawData(); const u8 was = d[0x94]; auto name = [](u8 t) { return t == 99 ? std::string("Stellar") : Type(t).localize(LANG); };
+        v.push_back({"Tera type when met", name(was), {}, [=, this] { std::vector<std::pair<int, std::string>> o; for (int i = 0; i < 18; i++) o.push_back({i, name(u8(i))}); choose("Tera type when met", o, was, [=, this](int i) { d[0x94] = u8(i); pkChanged = true; }); }});
+    }
+    if (k == "pa8" || k == "pa9")
+    {
+        auto d = p->rawData(); const int at = k == "pa8" ? 0x16 : 0x23, bit = k == "pa8" ? 32 : 1; const bool on = d[at] & bit;
+        v.push_back({"Alpha", on ? "Yes" : "No", [=, this](int) { d[at] = u8(on ? d[at] & ~bit : d[at] | bit); if (!on && k == "pa9") d[0x4A] = 255; pkChanged = true; }, {}}); // an alpha is always the largest size
+    }
+    {
+        const auto& w = details::where(*p); auto d = p->rawData();
+        for (auto [name, at] : {std::pair{"Size", w.scale}, std::pair{"Height", w.height}, std::pair{"Weight", w.weight}}) if (at) v.push_back({name, num(d[at]) + " of 255", [=, this](int n) { d[at] = u8(std::clamp(d[at] + n * 5, 0, 255)); pkChanged = true; }, [=, this] { askNumber(name, d[at], 255, [=, this](int64_t n) { d[at] = u8(n); pkChanged = true; }); }});
+    }
+    if (g > Generation::TWO)
+    {
+        v.push_back({"Event Pokémon", p->fatefulEncounter() ? "Yes" : "No", [=, this](int) { p->fatefulEncounter(!p->fatefulEncounter()); pkChanged = true; }, {}});
+        std::string m; for (int i = 0; i < details::marks(*p); i++) if (details::mark(*p, i)) m += (m.empty() ? "" : ", ") + std::string(details::markName(i));
+        v.push_back({"Markings", m.empty() ? "None" : m, {}, [this] { markings(); }});
+        if (k != "pb7") v.push_back({"Contest stats", "", {}, [this] { contest(); }});
+    }
     if (g > Generation::TWO && k != "pb7") v.push_back({"Ribbons and marks", "", {}, [this] { ribbons(); }});
     v.push_back({"Raw data", "For experts", {}, [this] { hexAt = 0; screen = Hex; }});
     return v;
+}
+void App::markings(int at)
+{
+    std::vector<std::pair<int, std::string>> o; const bool wide = details::markColours(*pk) == 3;
+    for (int i = 0; i < details::marks(*pk); i++) { const int m = details::mark(*pk, i); o.push_back({i, std::string(details::markName(i)) + ": " + (m == 0 ? "off" : !wide ? "on" : m == 1 ? "blue" : "pink")}); }
+    choose("Markings", o, at, [this](int i) { details::nextMark(*pk, i); pkChanged = true; markings(i); });
+}
+void App::contest(int at)
+{
+    static const char* names[] = {"Cool", "Beauty", "Cute", "Smart", "Tough", "Sheen"}; std::vector<std::pair<int, std::string>> o;
+    for (int i = 0; i < 6; i++) o.push_back({i, std::string(names[i]) + ": " + num(pk->contest(u8(i)))});
+    o.push_back({6, "All to 255"});
+    choose("Contest stats", o, at, [this](int i) {
+        if (i == 6) { for (u8 k = 0; k < 6; k++) pk->contest(k, 255); pkChanged = true; contest(6); return; }
+        askNumber(names[i], pk->contest(u8(i)), 255, [this, i](int64_t n) { pk->contest(u8(i), u8(n)); pkChanged = true; contest(i); }); });
 }
 void App::ribbons()
 {
@@ -450,8 +514,8 @@ void App::drawEditor()
         g.text(STAT[i], 52, y, 17, PALE); g.text(num(n), 186, y, 18, WHITE, Right, true); g.round({200, y - 6, 148, 12}, 6, NAVY); g.round({200, y - 6, std::clamp(n * 148 / 500.f, 12.f, 148.f), 12}, 6, n > 250 ? hex(0x76c266) : n > 120 ? GOLD : hex(0xf08040));
     }
     pill({48, 592, 146, 38}, "Check", false, [this] { checkOne(*pk); }); pill({206, 592, 146, 38}, "Make legal", false, [this] { makeLegal(); });
-    const char* t[] = {"Main", "Stats", "Moves", "Trainer", "Met"};
-    for (int i = 0; i < 5; i++) { Rect r{388.f + i * 133, 88, 126, 46}; g.round(r, 8, i == tab ? hex(0x8fecfb) : INDIGO); g.text(t[i], r.x + 63, 111, 19, i == tab ? BLACK : WHITE, Center, true); hit(r, [this, i] { tab = i; row = 0; }); }
+    const char* t[] = {"Main", "Stats", "Moves", "Trainer", "Met", "More"};
+    for (int i = 0; i < 6; i++) { Rect r{388.f + i * 111, 88, 104, 46}; g.round(r, 8, i == tab ? hex(0x8fecfb) : INDIGO); g.text(t[i], r.x + 52, 111, 19, i == tab ? BLACK : WHITE, Center, true); hit(r, [this, i] { tab = i; row = 0; }); }
     pill({1064, 88, 184, 46}, "Keep changes", true, [this] { keep(); }, pkChanged);
     g.round({388, 146, 860, 490}, 10, INDIGO); drawRows(rows(), {398, 154, 840, 476});
     hints({{"A", "Change"}, {"LR", "Tab"}, {"Y", "Check legality"}, {"X", "Keep changes"}, {"B", "Back"}}, true);
@@ -527,7 +591,7 @@ std::vector<App::Row> App::settingRows()
         std::vector<uint8_t> d; readFile(platform::resources() + "credits.txt", d); Report r{4, "Credits", {}}; std::stringstream in(std::string(d.begin(), d.end())); std::string l;
         while (std::getline(in, l)) { if (l.empty()) r.lines.push_back(""); for (auto& w : wrap(l, 19, false, 930)) r.lines.push_back(w); }
         if (d.empty()) message = "The credits aren't in this build. They are in the project's README."; else report = std::move(r); }});
-    v.push_back({"Version", "0.8.2", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
+    v.push_back({"Version", "0.9.0", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
 void App::drawSettings()
@@ -647,12 +711,19 @@ std::vector<App::Row> App::toolRows()
 {
     std::vector<Row> v; auto& sv = s.sav(); const int64_t top = sv.generation() == Generation::THREE ? 999999 : 9999999; const bool six = s.sixDigits(); const u32 all = u32(sv.SID()) << 16 | sv.TID(), id = six ? all % 1000000 : sv.TID(), sid = six ? all / 1000000 : sv.SID();
     v.push_back({"Money", num(s.view->money), {}, [this, top] { askNumber("Money", s.view->money, top, [this](int64_t n) { s.sav().money(u32(n)); s.view->money = u32(n); s.changed = true; }); }});
+    if (const auto g = sv.generation(); g == Generation::THREE ? sv.version() == GameVersion::E : g != Generation::LGPE && Bank::kind(*sv.emptyPkm()) != "pa8")
+    {
+        const std::string k = Bank::kind(*sv.emptyPkm()), name = k == "pk9" ? "League Points" : k == "pa9" ? "Ticket points" : k == "pk4" ? "Game Corner coins" : "Battle Points"; const int64_t most = k == "pk9" || k == "pa9" ? 9999999 : k == "pk4" ? 50000 : 9999;
+        v.push_back({name, num(sv.BP()), {}, [=, this] { askNumber(name, s.sav().BP(), most, [this](int64_t n) { s.sav().BP(u32(n)); s.changed = true; }); }});
+    }
     v.push_back({"Trainer name", sv.otName(), {}, [=, this] { ask("Trainer name", s.sav().otName(), s.sav().generation() == Generation::THREE ? 7 : 12, false, [=, this](std::string t) { if (!t.empty()) s.setTrainer(t, id, sid); }); }});
     v.push_back({"Trainer ID", num(id), {}, [=, this] { askNumber("Trainer ID", id, six ? 999999 : 65535, [=, this](int64_t n) { s.setTrainer("", unsigned(n), sid); }); }});
     v.push_back({"Secret ID", num(sid), {}, [=, this] { askNumber("Secret ID", sid, six ? 4293 : 65535, [=, this](int64_t n) { s.setTrainer("", id, unsigned(n)); }); }});
     v.push_back({"Get every TM", "", {}, [this] { int n = 0; const auto e = s.giveTMs(n); lines.clear(); message = !e.empty() ? e : n ? num(n) + " added to your bag." : "You already have them all."; }});
     v.push_back({"Get one of every Pokémon", "Fills empty slots", {}, [this] { sure("Fill your empty slots with every Pokémon you don't have? They won't be legal as they are.", "Fill them", [this] { work("Making them.", [this] { int n = 0; const auto e = s.livingDex(n); loadBoxes(); message = e.empty() ? num(n) + " added to your boxes." : e; }); }); }});
     v.push_back({"Complete the Pokédex", num(s.view->dexCaught) + " caught", {}, [this] { sure("Mark every Pokémon as caught?", "Complete it", [this] { work("Filling in the Pokédex.", [this] { const int n = s.fillDex(); message = num(n) + " marked as caught."; }); }); }});
+    if (!s.unlocks().empty()) v.push_back({"Unlock things in the game", "Fly locations, clothing and more", {}, [this] { auto o = s.unlocks(); choose("Unlock", o, 0, [this, o](int i) { sure("Unlock this: " + o[i].second + "? Only a backup can undo it.", "Unlock it", [this, i] { const int n = s.unlock(i); message = n ? "Done. Choose Save changes in the menu to keep it." : "This save doesn't have that part of the game yet."; }); }); }});
+    v.push_back({"Scripts for this game", "By FlagBrew, and your own", {}, [this] { openScripts(); }});
     v.push_back({"Change many at once", "", {}, [this] { batchMenu(); }});
     v.push_back({"Add Pokémon from files", "From the inject folder", {}, [this] { int n = 0, bad = 0; const auto e = s.importFiles(n, bad); loadBoxes(); message = !e.empty() ? e : num(n) + " added to your bank." + (bad ? " " + num(bad) + " files weren't Pokémon PKSM knows." : ""); }});
     return v;

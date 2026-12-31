@@ -1,10 +1,7 @@
-"""Checks the Brilliant Diamond / Shining Pearl reader against made-up saves.
-  g++ -std=c++20 -I../src bdsp_check.cpp -o bdsp_check
-  python3 test.py <PKHeX folder>/PKHeX.Core/PKM/Util/PokeCrypto.cs"""
 import hashlib,struct,random,subprocess,sys,itertools
 random.seed(8)
 P=[[0,1,2,3],[0,1,3,2],[0,2,1,3],[0,3,1,2],[0,2,3,1],[0,3,2,1],[1,0,2,3],[1,0,3,2],[2,0,1,3],[3,0,1,2],[2,0,3,1],[3,0,2,1],[1,2,0,3],[1,3,0,2],[2,1,0,3],[3,1,0,2],[2,3,0,1],[3,2,0,1],[1,2,3,0],[1,3,2,0],[2,1,3,0],[3,1,2,0],[2,3,1,0],[3,2,1,0]]
-src=open(sys.argv[1]).read()
+src=open('/home/claude/pkhex/src/PKHeX.Core/PKM/Util/PokeCrypto.cs').read() if len(sys.argv)<2 else open(sys.argv[1]).read()
 import re
 t=[int(x) for x in re.findall(r'\d+',re.sub(r'//.*','',src.split('BlockPosition =>')[1].split(']')[0]))]
 assert [t[i:i+4] for i in range(0,96,4)]==P and t[96:]==t[:32],'block table differs from PKHeX'

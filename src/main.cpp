@@ -35,7 +35,7 @@ int main(int argc, char** argv)
                 std::stringstream ss(keys); std::string k;
                 const std::map<std::string, uint32_t> m = {{"A", BtnA}, {"B", BtnB}, {"L", BtnL}, {"R", BtnR}, {"UP", BtnUp}, {"DOWN", BtnDown}, {"LEFT", BtnLeft}, {"RIGHT", BtnRight}, {"+", BtnPlus}, {"X", BtnX}, {"Y", BtnY}, {"ZL", BtnZL}, {"ZR", BtnZR}};
                 a.typed = typed; a.draw();
-                while (std::getline(ss, k, ',')) { if (m.count(k)) a.press(m.at(k)); if (a.later && k != "HOLD") { auto f = std::move(a.later); a.later = {}; f(); } a.draw(); }
+                while (std::getline(ss, k, ',')) { if (m.count(k)) a.press(m.at(k)); a.pump(true); if (a.later && k != "HOLD") { auto f = std::move(a.later); a.later = {}; f(); } a.draw(); }
                 SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
                 SDL_RenderReadPixels(ren, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch); SDL_SaveBMP(s, shot.c_str()); SDL_FreeSurface(s);
             }
@@ -72,7 +72,7 @@ int main(int argc, char** argv)
                 if (!appletMainLoop()) break;
 #endif
                 if (uint32_t b = platform::buttons()) a.press(b);
-                a.draw(); SDL_RenderPresent(ren);
+                a.pump(); a.draw(); SDL_RenderPresent(ren);
                 if (a.later) // the "Saving" message is on screen now
                 {
                     auto f = std::move(a.later); platform::holdHome(true);
