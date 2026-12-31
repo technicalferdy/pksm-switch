@@ -18,7 +18,7 @@ int main(int argc, char** argv)
     const int w = 1280, h = 720; const Uint32 flags = shot.empty() ? SDL_RENDERER_PRESENTVSYNC : SDL_RENDERER_SOFTWARE;
 #endif
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-    SDL_Window* win = SDL_CreateWindow("PKSM", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, 0);
+    SDL_Window* win = SDL_CreateWindow("PKSM-NX", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, 0);
     SDL_Renderer* ren = win ? SDL_CreateRenderer(win, -1, flags) : nullptr;
     int code = 1;
     if (ren)

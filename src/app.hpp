@@ -358,7 +358,7 @@ struct App
     void drawPicker()
     {
         g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("Version 0.8.1", 1248, 34, 17, PALE, Right);
+        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("PKSM-NX 0.8.1", 1248, 34, 17, PALE, Right);
         g.round({32, 92, 760, 536}, 10, INDIGO); g.round({816, 92, 432, 536}, 10, INDIGO);
         g.text("Saves found", 52, 126, 20, WHITE, Left, true);
         if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, then reopen PKSM.", 412, 376, 17, hex(0xbbd0fe), Center); }
@@ -402,7 +402,7 @@ struct App
     void drawMenu()
     {
         backdrop(hex(0x9ebae9), hex(0x8babdd), hex(0x8babdd), hex(0x6f97cf), hex(0xeefcff), hex(0x33496f, 90));
-        g.text("PKSM", 32, 34, 28, BLACK, Left, true); tag(!s.view->core() ? "View only" : s.old() && !s.dirty() ? "Look and copy" : s.dirty() ? "Unsaved changes" : "No changes", s.dirty() ? MAROON : hex(0x0f3050));
+        g.text("PKSM-NX", 32, 34, 28, BLACK, Left, true); tag(!s.view->core() ? "View only" : s.old() && !s.dirty() ? "Look and copy" : s.dirty() ? "Unsaved changes" : "No changes", s.dirty() ? MAROON : hex(0x0f3050));
         g.round({32, 103, 420, 484}, 10, hex(0x141946, 77)); g.round({32, 100, 420, 484}, 10, hex(0xf0faff, 220));
         g.text(s.view->game, 56, 136, 24, BLACK, Left, true, 372); g.text(saves[pick].user, 56, 168, 17, BLACK, Left, false, 372);
         char id[24]; snprintf(id, sizeof id, "%06u", unsigned(s.view->tid));

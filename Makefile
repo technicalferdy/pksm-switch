@@ -39,7 +39,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 #   NACP building is skipped as well.
 #---------------------------------------------------------------------------------
 TARGET		:=	pksm
-APP_TITLE	:=	PKSM
+APP_TITLE	:=	PKSM-NX
 APP_AUTHOR	:=	Unofficial port of FlagBrew PKSM
 APP_VERSION	:=	0.8.1
 BUILD		:=	build

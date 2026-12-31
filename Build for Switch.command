@@ -13,7 +13,7 @@ fi
 exec > >(tee build-log.txt) 2>&1
 finish() { echo; echo "$1"; echo "You can close this window."; sleep 1; exit "$2"; }
 export DEVKITPRO=/opt/devkitpro
-echo "PKSM for Switch: build started $(date)"; sw_vers 2>/dev/null; uname -m
+echo "PKSM-NX: build started $(date)"; sw_vers 2>/dev/null; uname -m
 if ! xcode-select -p >/dev/null 2>&1; then
   xcode-select --install
   finish "Apple's command line tools are missing. Finish the installer that just opened, then double-click this file again." 1
@@ -48,8 +48,8 @@ for f in build/*.d build/*.o; do [ -e "$f" ] && [ ! -w "$f" ] && rm -f "$f"; don
 [ romfs/art.pak -nt pksm.nro ] && rm -f pksm.nro # so new artwork gets packed in
 mkdir -p romfs/i18n && for l in fre ger ita jpn spa; do cp -R "core/strings/$l" romfs/i18n/; done # names in other languages
 # The name and version shown in the Homebrew Menu. The version comes from the app itself.
-VERSION=$(sed -n 's/.*"Version \([0-9.]*\)".*/\1/p' src/app.hpp | head -1)
+VERSION=$(sed -n 's/.*"PKSM-NX \([0-9.]*\)".*/\1/p' src/app.hpp | head -1)
 rm -f pksm.nacp # so a new name or version is always packed in
-make -k -j"$(sysctl -n hw.ncpu 2>/dev/null || echo 4)" APP_TITLE="PKSM" APP_VERSION="${VERSION:-0}"
+make -k -j"$(sysctl -n hw.ncpu 2>/dev/null || echo 4)" APP_TITLE="PKSM-NX" APP_VERSION="${VERSION:-0}"
 if [ $? -eq 0 ] && [ -f pksm.nro ]; then ls -l pksm.nro; finish "BUILD FINISHED. pksm.nro is ready in this folder." 0; fi
 finish "BUILD FAILED. Tell Claude, and it can read build-log.txt." 1
