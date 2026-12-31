@@ -60,7 +60,7 @@ bool platform::init(std::string& error)
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
     padRepeaterInitialize(&repeat, 20, 5);
-    for (const char* d : {"sdmc:/switch", "sdmc:/switch/pksm", "sdmc:/switch/pksm/backups", "sdmc:/switch/pksm/dumps", "sdmc:/switch/pksm/banks", "sdmc:/switch/pksm/inject", "sdmc:/switch/pksm/saves", "sdmc:/switch/pksm/music", "sdmc:/switch/pksm/icons"}) mkdir(d, 0777);
+    for (const char* d : {"sdmc:/switch", "sdmc:/switch/pksm", "sdmc:/switch/pksm/backups", "sdmc:/switch/pksm/dumps", "sdmc:/switch/pksm/banks", "sdmc:/switch/pksm/inject", "sdmc:/switch/pksm/saves", "sdmc:/switch/pksm/music", "sdmc:/switch/pksm/icons", "sdmc:/switch/pksm/scripts", "sdmc:/switch/pksm/scripts/universal"}) mkdir(d, 0777);
     if (R_FAILED(romfsInit())) { error = "Could not open the app's own files."; return false; }
     account = R_SUCCEEDED(accountInitialize(AccountServiceType_System)) || R_SUCCEEDED(accountInitialize(AccountServiceType_Application));
     return true;
@@ -82,6 +82,7 @@ bool platform::network()
     const u32 ip = sockets ? gethostid() : 0;
     return ip != 0 && ip != htonl(INADDR_LOOPBACK);
 }
+uint32_t platform::address() { return gethostid(); }
 std::vector<uint32_t> platform::broadcasts()
 {
     // The usual home network shares the first three numbers, so its last address is .255.

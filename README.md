@@ -14,7 +14,7 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.8.2)
+## What works (0.9)
 
 - Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
 - Each game's HOME Menu icon, or your own picture from `/switch/pksm/icons`, named after the save, such as `Black 2.png`
@@ -22,9 +22,13 @@ Keep a backup from a save manager such as JKSV too. Going online with edited Pok
 - Banks: as many as you like, up to 500 boxes each, with names for banks and their boxes
 - Bringing Pokémon from one game into another, where PKSM-Core knows the way. PKSM asks first
 - New Pokémon in any empty slot, under the open save's own trainer name, ID, secret ID, gender and language
-- Editor: species, form, nickname, level, gender, shiny, nature, ability, item, ball, IVs, EVs or effort levels, moves, trainer, language, where and when it was met, origin game, egg details, Pokérus, Hidden Power, Tera type, ribbons and marks, and the raw data
+- Editor: species, form, nickname, level, gender, shiny, nature, ability, item, ball, IVs, EVs or effort levels, moves, trainer, language, where and when it was met, origin game, egg details, who it was traded to, Pokérus, Hidden Power, Tera types, Gigantamax and Dynamax level, alpha, size, mints, markings, contest stats, ribbons and marks, and the raw data
 - Bag: add, remove and change amounts. Key items and similar are view only
-- Tools: money, trainer name and IDs, every TM, one of every Pokémon, complete the Pokédex, change many Pokémon at once, and add Pokémon files from `/switch/pksm/inject`
+- A Pokémon from another trainer is marked as traded when it goes into a game, as the games do it
+- Tools: money, Battle Points, League Points or coins, trainer name and IDs, every TM, one of every Pokémon, complete the Pokédex, change many Pokémon at once, and add Pokémon files from `/switch/pksm/inject`
+- Scarlet and Violet: unlock fly locations, TM recipes, clothing, ride upgrades and more
+- Naming the game's own boxes
+- Scripts: FlagBrew's 990 scripts for older games, from Tools. Add your own `.c` or `.pksm` files to `/switch/pksm/scripts`. A script that fails or is stopped changes nothing
 - Events: PKHeX's collection of event Pokémon for the open game, with a computer's help (below)
 - Legality checks for one Pokémon or a whole box, by PKHeX's rules, with a computer's help (below)
 - Make legal: finds a legal version and lists every change before you accept it
@@ -48,7 +52,7 @@ Limits for now:
 - A converted Pokémon has no Pokémon HOME record, so PKHeX may not call it legal.
 - Legality checks and fixes don't cover Brilliant Diamond and Shining Pearl yet. Eggs can be checked but not fixed.
 
-Left out from the 3DS version: QR codes (the Switch has no camera), GPSS sharing, custom scripts, and menus in other languages.
+Left out from the 3DS version: QR codes (the Switch has no camera), GPSS sharing, the four scripts that need a 3DS or a server, and menus in other languages.
 
 ## Legality checker
 
@@ -61,6 +65,8 @@ Elsewhere, install .NET 10, put PKHeX 26.12.02 in `checker/pkhex`, and run `dotn
 ## Build it
 
 You need a Switch running custom firmware to use the result.
+
+**Ready made:** GitHub builds `pksm.nro` for every version. Download it from this repository's Releases page.
 
 **On a Mac:** double-click `Build for Switch.command`. It walks you through installing [devkitPro](https://devkitpro.org), then makes `pksm.nro`.
 
@@ -97,11 +103,18 @@ PKSM-NX is free software under the GPLv3, see [LICENSE](LICENSE). PKSM-Core adds
 - Scarlet, Violet and Z-A: species numbers from 917 up, gender, hyper training, and species data for regional forms
 - Legends: Arceus: ball, level met, places and trainer gender positions, ribbons, and its own species data
 - Sword and Shield: hyper training in stats. Let's Go: species data for forms
+- Battle Points and coins in Gen 4 and 5: two bytes instead of four, so nothing beside them is overwritten
 - Porygon in Sword and Shield, and the abilities and balls of Scarlet, Violet and Z-A
+
+**Scripts**
+
+- **[PKSM-Scripts](https://github.com/FlagBrew/PKSM-Scripts)** by SpiredMoth, trainboy2019, FM1337 and everyone who sent in scripts. `tools/import_scripts.py` copies them with the 3DS folders changed to the Switch's, and fixes the clock script for Ruby, Sapphire and Emerald
+- **[picoc](https://gitlab.com/zsaleeba/picoc)** (BSD) by Zik Saleeba, Joseph Poirier and FlagBrew: runs the scripts. Changed here so a script can be stopped and can't write outside the save
+- **[bzip2](https://sourceware.org/bzip2/)** by Julian Seward
 
 **Legality, events and game data**
 
-- **[PKHeX](https://github.com/kwsch/PKHeX)** (GPLv3) by [kwsch](https://github.com/kwsch) and contributors: the legality rules, the events, the Brilliant Diamond and Shining Pearl save layout, the Legends: Arceus stats, move PP, place names, which forms each game has, and the box sprite naming rules. Most of PKSM-Core is translated from it too
+- **[PKHeX](https://github.com/kwsch/PKHeX)** (GPLv3) by [kwsch](https://github.com/kwsch) and contributors: the legality rules, the events, the Brilliant Diamond and Shining Pearl save layout, the Legends: Arceus stats, move PP, place names, how a trade is recorded, what Scarlet and Violet can unlock, which forms each game has, and the box sprite naming rules. Most of PKSM-Core is translated from it too
 - **[Auto Legality Mod](https://github.com/santacrab2/PKHeX-Plugins)** 26.12.02 (MIT) by [Archit Date](https://github.com/architdate), kwsch, [santacrab2](https://github.com/santacrab2) and contributors: an unmodified copy is in `checker/automod`
 
 **Inside PKSM-Core**

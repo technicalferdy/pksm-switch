@@ -107,16 +107,23 @@ struct App
     struct Row { std::string name, value; std::function<void(int)> nudge; std::function<void()> open; };
     std::unique_ptr<pksm::PKX> pk; Place pkAt{}; bool pkChanged = false, pkNew = false; int tab = 0, row = 0;
     std::vector<Row> rows();
-    std::vector<Row> mainRows(), statRows(), moveRows(), miscRows(), metRows(), settingRows(), toolRows();
+    std::vector<Row> mainRows(), statRows(), moveRows(), miscRows(), metRows(), moreRows(), settingRows(), toolRows();
     std::vector<Row> screenRows() { return screen == Settings ? settingRows() : screen == Tools ? toolRows() : rows(); }
     void batchMenu();
     void ribbons();
+    void markings(int at = 0);
+    void contest(int at = 0);
     int hexAt = 0;
     void pressHex(uint32_t);
     void drawHex();
     void drawTools();
     std::vector<std::pair<int, std::string>> events; std::string eventsFor;
     void openEvents();
+    // scripts: see script_host.hpp
+    void openScripts();
+    void runScript(const std::string& file, const std::string& name);
+    void pump(bool wait = false); // passes a running script's questions to the screen, and the answers back
+    std::string scriptName; std::optional<Session::Snapshot> before; bool asked = false; int scriptAt = 0;
     void takeEvent(int);
     void keep();
     void leaveEditor();
@@ -163,6 +170,7 @@ struct App
         if (!s.dirty()) { out(); return; }
         choose("You have unsaved changes", {{0, "Stay here"}, {1, "Save them, then close"}, {2, "Close without saving"}}, 0, [this, out](int i) { if (i == 1) saveNow(out); if (i == 2) out(); });
     }
+    std::string scriptBusy();
     void openScreen(int m)
     {
         menu = m;
@@ -175,10 +183,13 @@ struct App
     }
 
     // ---- input
+    bool scriptIdle(); // a script is busy and has asked nothing
+    void stopScript();
     void press(uint32_t b) { try { handle(b); } catch (const std::exception& e) { message = std::string("Something went wrong and that step was skipped. ") + e.what(); } }
     void handle(uint32_t b)
     {
         if (later) return;
+        if (scriptIdle()) { if (b & BtnB) stopScript(); return; }
         if (!message.empty()) { if (b & (BtnA | BtnB)) message.clear(); return; }
         if (typing) return;
         if (report)
@@ -229,7 +240,7 @@ struct App
         }
         else if (screen == Editor)
         {
-            if (b & (BtnL | BtnR)) { tab = (tab + (b & BtnR ? 1 : 4)) % 5; row = 0; }
+            if (b & (BtnL | BtnR)) { tab = (tab + (b & BtnR ? 1 : 5)) % 6; row = 0; }
             else if (b & BtnX) keep();
             else if (b & BtnY) checkOne(*pk);
             else if (b & BtnB) leaveEditor();
@@ -359,7 +370,7 @@ struct App
     void drawPicker()
     {
         g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("PKSM-NX 0.8.2", 1248, 34, 17, PALE, Right);
+        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("PKSM-NX 0.9.0", 1248, 34, 17, PALE, Right);
         g.round({32, 92, 760, 536}, 10, INDIGO); g.round({816, 92, 432, 536}, 10, INDIGO);
         g.text("Saves found", 52, 126, 20, WHITE, Left, true);
         if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, then reopen PKSM.", 412, 376, 17, hex(0xbbd0fe), Center); }
@@ -499,13 +510,14 @@ struct App
         if (!note.empty() && SDL_GetTicks() < noteUntil) { const float w = g.width(note, 18, true) + 56, y = screen == Editor ? 12 : 606; g.round({640 - w / 2, y, w, 44}, 22, NAVY); g.text(note, 640, y + 22, 18, WHITE, Center, true); }
         if (list) { hits.clear(); drawList(); }
         if (report) { hits.clear(); drawReport(); }
-        const std::string t = later ? busy : typing ? typing->title : message;
+        const std::string t = later ? busy : scriptIdle() ? scriptBusy() : typing ? typing->title : message;
         if (!t.empty())
         {
             auto l = wrap(t, 20, true, 680); const float h = 96 + l.size() * 30, y = 360 - h / 2; hits.clear();
             g.rect({0, 0, 1280, 720}, hex(0, 190)); g.frame({260, y, 760, h}, 14, 4, WHITE, INDIGO);
             for (size_t i = 0; i < l.size(); i++) g.text(l[i], 640, y + 44 + i * 30, 20, WHITE, Center, true);
             if (typing) { g.round({300, y + h - 54, 680, 38}, 6, NAVY); g.text(typing->text + "|", 316, y + h - 35, 20, WHITE); }
+            else if (scriptIdle()) g.text("Press B to stop it", 640, y + h - 32, 17, PALE, Center);
             else if (!later) g.text("Press A or tap to continue", 640, y + h - 32, 17, PALE, Center);
         }
     }

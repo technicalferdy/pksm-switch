@@ -10,6 +10,11 @@ Subject21_J and everyone who submitted ideas: PKSM's icon
 FlagBrew's translators, contributors and supporters
 github.com/FlagBrew/PKSM
 
+SCRIPTS
+SpiredMoth, trainboy2019, FM1337 and everyone who sent in scripts: PKSM-Scripts. github.com/FlagBrew/PKSM-Scripts
+Zik Saleeba, Joseph Poirier and FlagBrew: picoc, which runs them. It is changed here
+Julian Seward: bzip2
+
 LEGALITY, EVENTS AND GAME DATA
 kwsch and contributors: PKHeX. Its rules, events, move PP, place names and save layouts are used here, and most of PKSM-Core is translated from it. github.com/kwsch/PKHeX
 Archit Date, kwsch, santacrab2 and contributors: Auto Legality Mod, which does the harder part of Make legal. github.com/santacrab2/PKHeX-Plugins

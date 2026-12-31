@@ -1,4 +1,6 @@
 #include "session.hpp"
+#include "details.hpp"
+#include "sv_data.hpp"
 #include "pkx/PK3.hpp"
 #include "move_pp.hpp"
 #include "places.hpp"
@@ -8,6 +10,8 @@
 #include "utils/DateTime.hpp"
 #include "sav/Item.hpp"
 #include "sav/SavLGPE.hpp"
+#include "sav/Sav8.hpp"
+#include <cstring>
 #include "utils/i18n.hpp"
 #include "utils/random.hpp"
 #include <algorithm>
@@ -73,6 +77,12 @@ std::string Session::partyLock(Place p) const
 {
     return !p.bank && kind == "pb7" ? "Let's Go keeps your party inside the boxes, so moving or releasing Pokémon there isn't supported yet. You can still edit them, or copy them to the bank." : "";
 }
+// A Pokémon coming in from outside counts as traded, the way the games do it, unless it is this save's own.
+void Session::arrive(PKX& pk)
+{
+    if (!sameGame(pk)) return;
+    auto& s = sav(); details::arrive(pk, {s.otName(), s.TID(), s.SID(), s.gender(), language(), version(), s.country(), s.subRegion()}); finish(pk);
+}
 void Session::put(Place p, const PKX* pk)
 {
     if (p.bank) { bank.put(p.box, p.slot, pk); return; }
@@ -102,6 +112,8 @@ std::string Session::move(Place a, Place b, bool conv)
     if (!a.bank && a.box == partyBox() && !b.bank && b.box == partyBox() && !y) return ""; // a gap at the end isn't a place
     if (conv && !b.bank) { std::string e; auto c = convert(*x, e); if (!c) return e; x = std::move(c); }
     for (auto& e : {partyLock(a), partyLock(b), check(b, x.get()), check(a, y.get())}) if (!e.empty()) return e;
+    if (a.bank && !b.bank) arrive(*x);
+    if (y && b.bank && !a.bank) arrive(*y);
     put(b, x.get()); put(a, y.get()); return "";
 }
 std::string Session::copy(Place a, Place b, bool conv)
@@ -110,6 +122,7 @@ std::string Session::copy(Place a, Place b, bool conv)
     if (get(b)) return "Pick an empty slot for the copy.";
     if (conv && !b.bank) { std::string e; auto c = convert(*x, e); if (!c) return e; x = std::move(c); }
     for (auto& e : {partyLock(b), check(b, x.get())}) if (!e.empty()) return e;
+    if (a.bank && !b.bank) arrive(*x);
     put(b, x.get()); return "";
 }
 std::string Session::release(Place p)
@@ -136,7 +149,7 @@ std::string Session::swapBoxes(int bankBox, int gameBox)
     for (int i = 0; i < 30; i++)
     {
         const Place p{true, bankBox, i}, q{false, gameBox, i};
-        auto x = get(p), y = get(q); if (x || y) { put(p, y.get()); put(q, x.get()); }
+        auto x = get(p), y = get(q); if (x) arrive(*x); if (x || y) { put(p, y.get()); put(q, x.get()); }
     }
     return "";
 }
@@ -170,7 +183,8 @@ std::unique_ptr<PKX> Session::create(Species sp)
     auto& s = sav(); auto p = s.emptyPkm()->partyClone(); const auto any = [](u32 most) { return pksm::randomNumber(0, most); };
     p->encryptionConstant(any(0xFFFFFFFE) + 1); p->PID(any(0xFFFFFFFE) + 1);
     setMine(*p);
-    p->nature(Nature(u8(any(24)))); p->gender(any(1) ? Gender::Female : Gender::Male);
+    p->nature(Nature(u8(any(24)))); if (details::where(*p).holderLanguage) p->rawData()[0x20] = p->rawData()[0x21]; // the core only sets one of the two for Sword and Shield
+    p->gender(any(1) ? Gender::Female : Gender::Male);
     p->ball(kind == "pa8" ? Ball::LAPoke : Ball::Poke);
     p->species(sp); setSpecies(*p, sp); firstForm(*p); p->level(50); p->metLevel(50); p->metDate(Date::today());
     for (Stat t : {Stat::HP, Stat::ATK, Stat::DEF, Stat::SPD, Stat::SPATK, Stat::SPDEF}) p->iv(t, u16(any(31)));
@@ -486,6 +500,21 @@ std::vector<std::string> Session::bankNames()
     }
     std::sort(v.begin(), v.end()); return v;
 }
+static std::unique_ptr<SaveView> reopen(SaveView& old, const std::vector<uint8_t>& f, std::string& e) { auto v = SaveView::open(f, e); if (v && v->game.empty()) v->game = old.game; return v; }
+Session::Snapshot Session::snapshot()
+{
+    Snapshot b{view->exportFile(), bank, changed};
+    if (kind == "pk7") for (int k = 0; k < 3; k++) { const auto f = view->exportFile(); for (size_t i = 0; i < f.size(); i++) if (f[i] != b.file[i]) { if (!b.to || i < b.from) b.from = i; b.to = std::max(b.to, i + 1); } } // Gen 7 signs its saves with something random
+    return b;
+}
+void Session::revert(const Snapshot& b) { std::string e; if (auto v = reopen(*view, b.file, e)) view = std::move(v); bank = b.bank; changed = b.changed; }
+std::string Session::settle(const Snapshot& before, bool& same)
+{
+    const auto out = view->exportFile(); same = out.size() == before.file.size(); for (size_t i = 0; same && i < out.size(); i++) if (i < before.from || i >= before.to) same = out[i] == before.file[i];
+    if (same && bank.changed == before.bank.changed) return "";
+    std::string e; auto v = reopen(*view, out, e); if (!v || !v->core() || Bank::kind(*v->core()->emptyPkm()) != kind) return "The save can't be read any more after this script. " + e;
+    view = std::move(v); changed = changed || !same; return "";
+}
 std::string Session::openBank(const std::string& n)
 {
     if (bank.changed) return "Save your changes first, then switch banks.";
@@ -519,6 +548,7 @@ std::string Session::moveGroup(const std::vector<Place>& from, const std::vector
         if (copies && a[i] && b[i]) return "There isn't room for the copies there.";
         for (auto& e : {copies ? std::string() : partyLock(from[i]), partyLock(to[i]), check(to[i], a[i].get()), copies ? std::string() : check(from[i], b[i].get())}) if (!e.empty()) return e;
     }
+    for (size_t i = 0; i < from.size(); i++) { if (a[i] && from[i].bank && !to[i].bank) arrive(*a[i]); if (b[i] && to[i].bank && !from[i].bank) arrive(*b[i]); }
     if (copies) { for (size_t i = 0; i < from.size(); i++) if (a[i]) put(to[i], a[i].get()); return ""; }
     // What is pushed out of the target goes into the places that become free, in order.
     std::vector<std::unique_ptr<PKX>> out; std::vector<Place> room;
@@ -655,4 +685,55 @@ int Session::batch(bool inBank, int box, const std::function<void(PKX&)>& f)
         f(*k); if (edit(p, *k).empty()) n++;
     }
     return n;
+}
+
+// ---- Scarlet and Violet: what PKHeX's trainer window can unlock
+std::vector<std::pair<int, std::string>> Session::unlocks()
+{
+    if (kind != "pk9") return {};
+    return {{0, "Every fly location"}, {1, "Every TM recipe"}, {2, "All clothing"}, {3, "Every ride upgrade"}, {4, "Pull up all the stakes"}, {5, "Every club room coach (Indigo Disk)"}, {6, "Snacksworth's Pokémon (Indigo Disk)"}};
+}
+int Session::unlock(int which)
+{
+    if (kind != "pk9") return 0;
+    auto& s = static_cast<Sav8&>(sav()); int n = 0;
+    auto hash = [](const std::string& t) { u64 h = 0xCBF29CE484222645ull; for (unsigned char c : t) { h ^= c; h *= 0x00000100000001B3ull; } return u32(h); };
+    auto yes = [&](u32 key) { if (auto b = s.getBlock(key)) n += b->boolean(true); };
+    auto number = [&](u32 key, size_t size, u8 v) { if (auto b = s.getBlock(key)) { u8* d = b->decryptedData(); std::memset(d, 0, size); d[0] = v; n++; } };
+    char t[64];
+    if (which == 0) for (u32 k : svdata::FLY) yes(k);
+    if (which == 1) for (int i = 1; i <= 229; i++) { snprintf(t, sizeof t, "FSYS_UI_WAZA_MACHINE_RELEASE_%03d", i); yes(hash(t)); }
+    if (which == 2)
+    {
+        auto add = [&](const svdata::Clothes& c) {
+            auto b = s.getBlock(c.key); if (!b) return; u8* d = b->decryptedData(); size_t at = 0; const size_t size = b->length(); std::set<int> need;
+            for (auto [from, to] : c.items) for (int i = from; i <= to; i++) need.insert(i);
+            for (; at + 8 <= size; at += 8) { const int i = d[at] | d[at + 1] << 8; if (i == 0xFFFF) break; need.erase(i); }
+            for (int i : need) { if (at + 8 > size) break; const u8 line[8] = {u8(i), u8(i >> 8), 0, 0, 1, 0, 0, 0}; std::memcpy(d + at, line, 8); at += 8; n++; } }; // marked as new
+        for (auto& c : svdata::CLOTHES) add(c);
+        add(svdata::UNIFORM[s.gender() == Gender::Female]);
+    }
+    if (which == 3) for (auto r : svdata::RIDE) yes(hash("FSYS_RIDE_" + std::string(r) + "_ENABLE"));
+    if (which == 4)
+    {
+        for (int i = 14; i <= 17; i++) for (int f = 1; f <= 8; f++) { snprintf(t, sizeof t, "FEVT_SUB_%03d_KUI_%02d_RELEASE", i, f); yes(hash(t)); }
+        for (auto c : {"014_EVENT_STATE_UTHUWA", "015_EVENT_STATE_TSURUGI", "016_EVENT_STATE_MOKKAN", "017_EVENT_STATE_MAGATAMA"}) number(hash("WEVT_SUB_" + std::string(c)), 4, 1);
+        for (u32 k : svdata::SHRINES) number(k, 8, 10);
+    }
+    if (which == 5) for (auto c : svdata::COACHES) yes(hash("FSYS_CLUB_HUD_COACH_" + std::string(c)));
+    if (which == 6) for (int i = 13; i <= 37; i++) { snprintf(t, sizeof t, "WEVT_S2_SUB_%03d_STATE", i); number(hash(t), 4, 1); }
+    changed |= n > 0; return n;
+}
+// ---- the names of the game's own boxes
+int Session::boxNameLength() const
+{
+    if (kind == "pk3" || kind == "pk4" || kind == "pk5") return 8;
+    if (kind == "pk6" || kind == "pk7" || kind == "pk8" || kind == "pk9" || kind == "pa9") return 16;
+    return 0; // the others have no box names
+}
+std::string Session::renameBox(int box, const std::string& to)
+{
+    if (!editable()) return locked();
+    if (!boxNameLength()) return "This game doesn't let boxes have names.";
+    sav().boxName(u8(box), to); changed = true; return "";
 }
