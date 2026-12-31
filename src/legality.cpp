@@ -47,48 +47,67 @@ bool sendAll(int fd, const std::string& d)
     }
     return true;
 }
-bool readAll(int fd, void* to, size_t size)
+bool readAll(int fd, void* to, size_t size, int wait = 15000)
 {
     for (size_t i = 0; i < size;)
     {
-        if (!ready(fd, POLLIN, 15000)) return false; // a full box can take a moment
+        if (!ready(fd, POLLIN, wait)) return false; // a full box can take a moment, and a rebuild longer
         const ssize_t n = recv(fd, static_cast<char*>(to) + i, size - i, 0);
         if (n > 0) i += n; else if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) return false;
     }
     return true;
 }
 void put(std::string& s, uint32_t v) { for (int i = 0; i < 4; i++) s += char(v >> (8 * i)); }
-bool number(int fd, uint32_t& v) { uint8_t b[4]; if (!readAll(fd, b, 4)) return false; v = b[0] | b[1] << 8 | b[2] << 16 | uint32_t(b[3]) << 24; return true; }
+bool number(int fd, uint32_t& v, int wait = 15000) { uint8_t b[4]; if (!readAll(fd, b, 4, wait)) return false; v = b[0] | b[1] << 8 | b[2] << 16 | uint32_t(b[3]) << 24; return true; }
 }
 
-std::string legality::check(const std::vector<std::unique_ptr<pksm::PKX>>& all, const std::string& address, std::vector<Answer>& out)
+static const char* LOST = "The checker stopped answering. Look at its window on your computer. If it's from before this version of PKSM, close it and open it again.";
+// Connects, and gives back a reason when that didn't work.
+static std::string reach(const std::string& address, Socket& s)
 {
-    static const char* LOST = "The checker stopped answering. Look at its window on your computer, then try again.";
-    out.clear(); if (all.empty() || all.size() > 30) return "There's nothing to check.";
     if (!platform::network()) return "Wi-Fi isn't available. Connect the console to the same network as your computer.";
     sockaddr_in to{}; to.sin_family = AF_INET; to.sin_port = htons(PORT);
     if (address.empty()) { if (!find(to)) return "PKSM couldn't find the checker. Open Legality Checker on your computer, and make sure both are on the same Wi-Fi. If it's open, type its address in Settings."; }
     else if (inet_pton(AF_INET, address.c_str(), &to.sin_addr) != 1) return "The checker address in Settings isn't right. It should look like 192.168.1.20.";
-
-    Socket s{socket(AF_INET, SOCK_STREAM, 0)}; if (s.fd < 0) return "Wi-Fi isn't available.";
+    s.fd = socket(AF_INET, SOCK_STREAM, 0); if (s.fd < 0) return "Wi-Fi isn't available.";
     fcntl(s.fd, F_SETFL, fcntl(s.fd, F_GETFL, 0) | O_NONBLOCK);
     int err = 0; socklen_t n = sizeof err;
     if (connect(s.fd, reinterpret_cast<sockaddr*>(&to), sizeof to) != 0 && (errno != EINPROGRESS || !ready(s.fd, POLLOUT, 4000) || getsockopt(s.fd, SOL_SOCKET, SO_ERROR, &err, &n) != 0 || err != 0))
         return "PKSM couldn't reach the checker. Is Legality Checker open on your computer?";
-    std::string ask = "PKLG"; put(ask, all.size());
-    for (auto& p : all)
-    {
-        auto c = p->clone(); if (c->isEncrypted()) c->decrypt();
-        std::string k = Bank::kind(*c); k.resize(4, '\0'); auto d = c->rawData();
-        ask += k; put(ask, d.size()); ask.append(reinterpret_cast<const char*>(d.data()), d.size());
-    }
-    if (!sendAll(s.fd, ask)) return LOST;
-    uint32_t count; if (!number(s.fd, count) || count != all.size()) return LOST;
+    return "";
+}
+static void add(std::string& ask, const pksm::PKX& p)
+{
+    auto c = p.clone(); if (c->isEncrypted()) c->decrypt();
+    std::string k = Bank::kind(*c); k.resize(4, '\0'); auto d = c->rawData();
+    ask += k; put(ask, d.size()); ask.append(reinterpret_cast<const char*>(d.data()), d.size());
+}
+static bool text(int fd, std::string& t, uint32_t most, int wait = 15000)
+{
+    uint32_t n; if (!number(fd, n, wait) || n > most) return false;
+    t.resize(n); return !n || readAll(fd, t.data(), n);
+}
+
+std::string legality::check(const std::vector<std::unique_ptr<pksm::PKX>>& all, const std::string& address, std::vector<Answer>& out)
+{
+    out.clear(); if (all.empty() || all.size() > 30) return "There's nothing to check.";
+    Socket s{-1}; if (auto e = reach(address, s); !e.empty()) return e;
+    std::string ask = "PKLG"; put(ask, all.size()); for (auto& p : all) add(ask, *p);
+    uint32_t count; if (!sendAll(s.fd, ask) || !number(s.fd, count) || count != all.size()) return LOST;
     for (uint32_t i = 0; i < count; i++)
     {
-        uint32_t status, size; if (!number(s.fd, status) || !number(s.fd, size) || status > 2 || size > 20000) { out.clear(); return LOST; }
-        Answer a; a.status = status; a.text.resize(size); if (size && !readAll(s.fd, a.text.data(), size)) { out.clear(); return LOST; }
-        out.push_back(std::move(a));
+        uint32_t status; Answer a; if (!number(s.fd, status) || status > 2 || !text(s.fd, a.text, 20000)) { out.clear(); return LOST; }
+        a.status = status; out.push_back(std::move(a));
     }
+    return "";
+}
+std::string legality::fix(const pksm::PKX& pk, const std::string& address, Answer& a, std::unique_ptr<pksm::PKX>& made)
+{
+    made.reset(); Socket s{-1}; if (auto e = reach(address, s); !e.empty()) return e;
+    std::string ask = "PKFX", data; add(ask, pk); uint32_t status;
+    if (!sendAll(s.fd, ask) || !number(s.fd, status, 200000) || status > 2 || !text(s.fd, a.text, 20000) || !text(s.fd, data, 0x178)) return LOST;
+    a.status = status; if (status != 1) return "";
+    made = Bank::make(Bank::kind(pk), reinterpret_cast<const uint8_t*>(data.data()), data.size());
+    if (!made || data.size() != pk.rawData().size() || made->species() != pk.species()) { made.reset(); return "The checker sent back something else, so PKSM ignored it."; }
     return "";
 }

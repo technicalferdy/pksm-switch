@@ -1,7 +1,13 @@
 // PKSM's legality checker. Runs on a computer and answers PKSM on the same Wi-Fi, using PKHeX's own rules. GPLv3, like PKHeX.
 // Finding it: PKSM broadcasts "PKSM-CHECK?" by UDP and gets "PKSM-CHECK1" back.
 // Checking (TCP): "PKLG", how many, then for each: format name (4 letters), size, data.
-// Reply: how many, then for each: 0 legal / 1 not legal / 2 couldn't check, size, text. Numbers are 32-bit, low byte first.
+// Making legal (TCP): "PKFX", then one Pokémon the same way. Reply: 0 already legal / 1 changed / 2 couldn't, size, text, size, data.
+// Reply to a check: how many, then for each: 0 legal / 1 not legal / 2 couldn't check, size, text. Numbers are 32-bit, low byte first.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
@@ -9,6 +15,12 @@ using System.Text;
 using PKHeX.Core;
 
 const int Port = 34587, MaxCount = 30, MaxSize = 0x178;
+Fixer.Setup();
+if (args is ["fix", ..]) // for testing: fix <file>...
+{
+    foreach (var f in args.Skip(1)) { var (s, t, d) = Fix(Path.GetExtension(f).TrimStart('.').ToLowerInvariant(), File.ReadAllBytes(f)); Console.WriteLine($"{f}: {s} {t}"); if (d.Length > 0) File.WriteAllBytes(f + ".fixed", d); }
+    return;
+}
 if (args.Length > 0) // check files given on the command line, for testing
 {
     foreach (var f in args) { var (s, t) = Check(Path.GetExtension(f).TrimStart('.').ToLowerInvariant(), File.ReadAllBytes(f)); Console.WriteLine($"{f}: {Word(s)}\n{t}\n"); }
@@ -60,10 +72,9 @@ static void Serve(NetworkStream s)
 {
     var four = new byte[4];
     uint Number() { s.ReadExactly(four); return BinaryPrimitives.ReadUInt32LittleEndian(four); }
-    s.ReadExactly(four); if (!four.AsSpan().SequenceEqual("PKLG"u8)) throw new InvalidDataException("not from PKSM");
-    var n = Number(); if (n is 0 or > MaxCount) throw new InvalidDataException("wrong count");
+    s.ReadExactly(four); var fix = four.AsSpan().SequenceEqual("PKFX"u8); if (!fix && !four.AsSpan().SequenceEqual("PKLG"u8)) throw new InvalidDataException("not from PKSM");
+    var n = fix ? 1 : Number(); if (n is 0 or > MaxCount) throw new InvalidDataException("wrong count");
     var o = new MemoryStream(); void Put(uint v) { var b = new byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(b, v); o.Write(b); }
-    Put(n);
     var asked = new List<(string, byte[])>();
     for (var i = 0; i < n; i++)
     {
@@ -71,6 +82,12 @@ static void Serve(NetworkStream s)
         var size = Number(); if (size is 0 or > MaxSize) throw new InvalidDataException("wrong size");
         var d = new byte[size]; s.ReadExactly(d); asked.Add((kind, d));
     }
+    if (fix)
+    {
+        var (status, text, data) = Fix(asked[0].Item1, asked[0].Item2); var t = Encoding.UTF8.GetBytes(text);
+        Put((uint)status); Put((uint)t.Length); o.Write(t); Put((uint)data.Length); o.Write(data); s.Write(o.ToArray()); return;
+    }
+    Put(n);
     foreach (var (kind, d) in asked)
     {
         var (status, text) = Check(kind, d);
@@ -83,14 +100,31 @@ static (int, string) Check(string kind, byte[] d)
 {
     try
     {
-        PKM? pk = kind switch { "pk3" => new PK3(d), "pb7" => new PB7(d), "pk8" => new PK8(d), "pb8" => new PB8(d), "pa8" => new PA8(d), "pk9" => new PK9(d), "pa9" => new PA9(d), _ => null };
-        if (pk is null) return (2, "The checker doesn't know this kind of Pokémon.");
-        // PKSM's FireRed and LeafGreen saves are the 2026 Switch releases, which have their own rules.
-        ParseSettings.AllowEraSwitchGBA = pk.Format is 3 or >= 8; ParseSettings.AllowEraCartGBA = pk.Format != 3;
+        if (Read(kind, d) is not { } pk) return (2, "The checker doesn't know this kind of Pokémon.");
         var la = new LegalityAnalysis(pk);
         var name = GameInfo.GetStrings("en").Species[pk.Species];
         if (d.Length > 0 && pk.Species != 0) Console.WriteLine($"{DateTime.Now:HH:mm:ss}  {name}, level {pk.CurrentLevel}: {Word(la.Valid ? 0 : 1)}");
         return (la.Valid ? 0 : 1, la.Report("en").ReplaceLineEndings("\n"));
     }
     catch (Exception e) { return (2, "The checker couldn't read this Pokémon. " + e.Message); }
+}
+static PKM? Read(string kind, byte[] d)
+{
+    PKM? pk = kind switch { "pk3" => new PK3(d), "pb7" => new PB7(d), "pk8" => new PK8(d), "pb8" => new PB8(d), "pa8" => new PA8(d), "pk9" => new PK9(d), "pa9" => new PA9(d), _ => null };
+    // PKSM's FireRed and LeafGreen saves are the 2026 Switch releases, which have their own rules.
+    if (pk is not null) { ParseSettings.AllowEraSwitchGBA = pk.Format is 3 or >= 8; ParseSettings.AllowEraCartGBA = pk.Format != 3; }
+    return pk;
+}
+static (int, string, byte[]) Fix(string kind, byte[] d)
+{
+    try
+    {
+        if (Read(kind, d) is not { } pk) return (2, "The checker doesn't know this kind of Pokémon.", []);
+        var name = GameInfo.GetStrings("en").Species[pk.Species];
+        var (status, text, made) = Fixer.Run(pk);
+        Console.WriteLine($"{DateTime.Now:HH:mm:ss}  {name}, level {pk.CurrentLevel}, making legal: {(status == 0 ? "already legal" : status == 1 ? "done" : "couldn't")}");
+        if (made is null) return (status, text, []);
+        var o = made.Data.ToArray(); return o.Length == d.Length ? (status, text, o) : o.Length > d.Length ? (status, text, o[..d.Length]) : (2, "The result came out the wrong size.", []);
+    }
+    catch (Exception e) { return (2, "The checker couldn't work on this Pokémon. " + e.Message, []); }
 }

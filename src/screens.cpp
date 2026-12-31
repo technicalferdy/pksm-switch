@@ -93,7 +93,7 @@ void App::actions()
 {
     if (held) return;
     const Mon m = mons[side][slot]; const Place at = here(); std::vector<std::pair<int, std::string>> o;
-    if (!m.empty) { o.push_back({1, "Copy"}); o.push_back({2, "Release"}); o.push_back({7, "Check legality"}); o.push_back({3, "Save to a file on the SD card"}); }
+    if (!m.empty) { o.push_back({1, "Copy"}); o.push_back({2, "Release"}); o.push_back({7, "Check legality"}); o.push_back({9, "Make legal"}); o.push_back({3, "Save to a file on the SD card"}); }
     o.push_back({8, "Check this whole box"});
     o.push_back({4, "Go to a box"}); o.push_back({5, "Swap this bank box with this game box"}); o.push_back({6, "Release everything in this box"});
     choose(m.empty ? "Empty slot" : m.egg ? "Egg" : m.nickname, o, 0, [this, at, m](int i) {
@@ -104,6 +104,7 @@ void App::actions()
         }
         if (auto e = i == 5 && !s.editable() ? "This save can only be viewed for now." : blocked(); !e.empty()) { message = e; return; }
         if (i == 7) if (auto p = s.get(at)) checkOne(*p);
+        if (i == 9) { edit(); if (screen == Editor) makeLegal(); }
         if (i == 8) checkBox();
         if (i == 1) startCopy();
         if (i == 2) sure("Release " + (m.egg ? std::string("this egg") : m.nickname) + "?", "Release", [this, at] { show(s.release(at)); });
@@ -251,7 +252,7 @@ std::vector<App::Row> App::miscRows()
 void App::keep()
 {
     if (!pkChanged) { say("Nothing has been changed."); return; }
-    pk->fixMoves(); const std::string e = s.edit(pkAt, *pk);
+    Session::fixMoves(*pk); const std::string e = s.edit(pkAt, *pk);
     if (!e.empty()) { message = e; return; }
     pkChanged = false; screen = Storage; loadBoxes(); say("Changed. Choose Save changes when you're ready to write it.");
 }
@@ -274,7 +275,7 @@ void App::drawEditor()
         if (n < 0) { if (!i) g.text("Stats aren't shown for this game", 52, y, 16, PALE); break; }
         g.text(STAT[i], 52, y, 17, PALE); g.text(num(n), 186, y, 18, WHITE, Right, true); g.round({200, y - 6, 148, 12}, 6, NAVY); g.round({200, y - 6, std::clamp(n * 148 / 500.f, 12.f, 148.f), 12}, 6, n > 250 ? hex(0x76c266) : n > 120 ? GOLD : hex(0xf08040));
     }
-    pill({52, 592, 296, 38}, "Check legality", false, [this] { checkOne(*pk); });
+    pill({48, 592, 146, 38}, "Check", false, [this] { checkOne(*pk); }); pill({206, 592, 146, 38}, "Make legal", false, [this] { makeLegal(); });
     const char* t[] = {"Main", "Stats", "Moves", "Other"};
     for (int i = 0; i < 4; i++) { Rect r{388.f + i * 166, 88, 158, 46}; g.round(r, 8, i == tab ? hex(0x8fecfb) : INDIGO); g.text(t[i], r.x + 79, 111, 19, i == tab ? BLACK : WHITE, Center, true); hit(r, [this, i] { tab = i; row = 0; }); }
     pill({1064, 88, 184, 46}, "Keep changes", true, [this] { keep(); }, pkChanged);
@@ -345,7 +346,7 @@ std::vector<App::Row> App::settingRows()
         ask("The address shown in the checker's window. Leave empty to find it automatically", checker, 15, false, [this](std::string t) {
             checker = t; const std::string f = platform::dataFolder() + "checker.txt"; if (!writeFile(f, {t.begin(), t.end()})) message = "That could not be saved to the SD card."; }); }});
     v.push_back({"PKSM's folder", platform::dataFolder(), {}, {}});
-    v.push_back({"Version", "0.5, unofficial", {}, [this] { message = "An unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
+    v.push_back({"Version", "0.6, unofficial", {}, [this] { message = "An unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
 void App::drawSettings()
@@ -368,38 +369,75 @@ void App::checkOne(const PKX& p)
     work("Checking. This can take a few seconds.", [this, c] {
         std::vector<std::unique_ptr<PKX>> v; v.push_back(c->clone()); std::vector<legality::Answer> a;
         const std::string e = legality::check(v, checker, a);
-        if (!e.empty()) message = e; else showReport(describe(*c).nickname, a[0]);
+        if (!e.empty()) message = e; else showReport(describe(*c).nickname, a[0], {}, [this] { if (screen != Editor) edit(); if (screen == Editor) makeLegal(); });
     });
 }
 void App::checkBox()
 {
     work("Checking the box. This can take a few seconds.", [this] {
-        std::vector<std::unique_ptr<PKX>> v; std::vector<std::string> names; std::vector<legality::Answer> a;
-        for (int i = 0; i < 30; i++) if (auto p = s.get({side == 0, box[side], i})) { names.push_back(mons[side][i].egg ? "Egg" : mons[side][i].nickname); v.push_back(std::move(p)); }
+        std::vector<std::unique_ptr<PKX>> v; std::vector<std::string> names; std::vector<legality::Answer> a; std::vector<int> slots;
+        for (int i = 0; i < 30; i++) if (auto p = s.get({side == 0, box[side], i})) { names.push_back(mons[side][i].egg ? "Egg" : mons[side][i].nickname); v.push_back(std::move(p)); slots.push_back(i); }
         if (v.empty()) { message = "This box is empty."; return; }
         const std::string e = legality::check(v, checker, a);
-        if (!e.empty()) message = e; else boxResults(names, a, 0);
+        if (!e.empty()) message = e; else boxResults(names, a, slots, 0);
     });
 }
-void App::boxResults(std::vector<std::string> names, std::vector<legality::Answer> a, int at)
+void App::boxResults(std::vector<std::string> names, std::vector<legality::Answer> a, std::vector<int> slots, int at)
 {
     int bad = 0; std::vector<std::pair<int, std::string>> o; // the ones with problems come first
     for (int k : {1, 2, 0}) for (size_t i = 0; i < a.size(); i++) if (a[i].status == k) { bad += k != 0; o.push_back({int(i), names[i] + (k == 1 ? ": not legal" : k == 2 ? ": couldn't check" : ": legal")}); }
-    choose(bad ? num(bad) + " of " + num(a.size()) + (bad == 1 ? " needs a look" : " need a look") : "All " + num(a.size()) + " are legal", o, at, [=, this](int i) { showReport(names[i], a[i], [=, this] { boxResults(names, a, i); }); });
+    choose(bad ? num(bad) + " of " + num(a.size()) + (bad == 1 ? " needs a look" : " need a look") : "All " + num(a.size()) + " are legal", o, at, [=, this](int i) {
+        showReport(names[i], a[i], [=, this] { boxResults(names, a, slots, i); }, [=, this] { slot = slots[i]; edit(); if (screen == Editor) makeLegal(); }); });
 }
-void App::showReport(const std::string& name, const legality::Answer& a, std::function<void()> back)
+void App::showReport(const std::string& name, const legality::Answer& a, std::function<void()> back, std::function<void()> fix)
 {
     Report r{a.status, name, {}, 0, std::move(back)}; std::stringstream in(a.text); std::string l;
     while (std::getline(in, l)) for (auto& w : wrap(l, 19, false, 900)) r.lines.push_back(w);
+    if (a.status == 1 && fix) { r.yes = "Make legal"; r.go = std::move(fix); }
     report = std::move(r);
+}
+// What is different between two versions of a Pokémon, in words.
+static std::vector<std::string> differences(Session& s, const PKX& a, const PKX& b)
+{
+    auto list = [&](const PKX& p) {
+        const std::string k = Bank::kind(p); auto six = [&](auto f) { std::string t; for (int i = 0; i < 6; i++) t += (i ? " / " : "") + num(f(STATS[i])); return t; };
+        auto mv = [&](auto f) { std::string t; for (u8 i = 0; i < 4; i++) if (const Move m = f(i); m != Move::None) t += (t.empty() ? "" : ", ") + m.localize(LANG); return t.empty() ? std::string("none") : t; };
+        const int item = k == "pk3" ? static_cast<const PK3&>(p).heldItem3() : p.heldItem(); const Mon m = describe(p); char ids[32]; snprintf(ids, sizeof ids, "%06u", unsigned(m.tid));
+        std::vector<std::pair<std::string, std::string>> v = {{"Nickname", p.nickname()}, {"Form", num(p.alternativeForm() + 1)}, {"Level", num(p.level())}, {"Gender", m.gender == 0 ? "Male" : m.gender == 1 ? "Female" : "None"}, {"Shiny", m.shiny ? "Yes" : "No"}, {"Nature", m.nature}, {"Ability", p.ability().localize(LANG)},
+            {"Held item", item ? s.itemName(item) : "None"}, {"Ball", p.ball().localize(LANG)}, {"Moves", mv([&](u8 i) { return p.move(i); })}, {"IVs", six([&](Stat t) { return int(p.iv(t)); })}};
+        if (k == "pb7") v.push_back({"Awakening", six([&](Stat t) { return int(static_cast<const PB7&>(p).awakened(t)); })}); else v.push_back({"EVs", six([&](Stat t) { return int(p.ev(t)); })});
+        if (k != "pk3") v.push_back({"Relearn moves", mv([&](u8 i) { return p.relearnMove(i); })});
+        if (k == "pk9") { auto& q = static_cast<const PK9&>(p); const u8 t = q.teraTypeOverride() == 19 ? q.teraTypeOriginal() : q.teraTypeOverride(); v.push_back({"Tera type", t == 99 ? "Stellar" : Type(t).localize(LANG)}); }
+        v.push_back({"Trainer", m.ot + ", ID " + ids}); v.push_back({"Friendship", num(p.currentFriendship())}); v.push_back({"Level met", num(p.metLevel())});
+        return v; };
+    const auto x = list(a), y = list(b); std::vector<std::string> out;
+    for (size_t i = 0; i < x.size(); i++) if (x[i].second != y[i].second) out.push_back(x[i].first + ": " + x[i].second + "  →  " + y[i].second);
+    if (a.metLocation() != b.metLocation() || a.version() != b.version()) out.push_back("Where it was met");
+    if (a.PID() != b.PID() || a.encryptionConstant() != b.encryptionConstant()) out.push_back("Its hidden ID numbers");
+    if (out.empty()) out.push_back("Only hidden details, such as stats, markings or ribbons");
+    return out;
+}
+void App::makeLegal()
+{
+    std::shared_ptr<PKX> c = pk->clone(); Session::finish(*c);
+    work("Looking for a legal version. This can take a minute.", [this, c] {
+        legality::Answer a; std::unique_ptr<PKX> made; const std::string e = legality::fix(*c, checker, a, made);
+        if (!e.empty()) { message = e; return; }
+        if (!made) { message = a.text; return; }
+        Report r{3, describe(*c).nickname, {}, 0, {}}; for (auto& w : wrap(a.text, 19, false, 900)) r.lines.push_back(w);
+        r.lines.push_back("");
+        for (auto& d : differences(s, *c, *made)) for (auto& w : wrap(d, 19, false, 900)) r.lines.push_back(w);
+        std::shared_ptr<PKX> m = std::move(made); r.yes = "Use these changes"; r.go = [this, m] { pk = m->clone(); pkChanged = true; say("Changed. Choose Keep changes if you're happy with it."); }; report = std::move(r);
+    });
 }
 void App::drawReport()
 {
     auto& r = *report; g.rect({0, 0, 1280, 720}, hex(0, 190)); g.rect({0, 652, 1280, 68}, NAVY); g.frame({140, 60, 1000, 580}, 14, 4, WHITE, INDIGO);
-    const char* word = r.status == 0 ? "Legal" : r.status == 1 ? "Not legal" : "Couldn't check"; const float w = g.width(word, 19, true) + 40;
+    const char* word = r.status == 0 ? "Legal" : r.status == 1 ? "Not legal" : r.status == 3 ? "What would change" : "Couldn't check"; const float w = g.width(word, 19, true) + 40;
     g.text(r.title, 172, 104, 25, WHITE, Left, true, 880 - w); g.round({1108 - w, 84, w, 40}, 20, r.status == 0 ? hex(0x76c266) : r.status == 1 ? hex(0xf08a7a) : GOLD); g.text(word, 1108 - w / 2, 104, 19, BLACK, Center, true);
     const int n = r.lines.size();
-    for (int i = r.at; i < std::min(n, r.at + 14); i++) g.text(r.lines[i], 172, 158 + (i - r.at) * 31, 19, WHITE);
-    g.text(n > 14 ? "Lines " + num(r.at + 1) + " to " + num(std::min(n, r.at + 14)) + " of " + num(n) : "Checked with PKHeX's rules, on your computer", 172, 612, 16, PALE);
-    if (n > 14) hints({{"LR", "Scroll"}, {"B", "Close"}}, true); else hints({{"B", "Close"}}, true);
+    for (int i = r.at; i < std::min(n, r.at + 13); i++) g.text(r.lines[i], 172, 158 + (i - r.at) * 31, 19, WHITE);
+    g.text(n > 13 ? "Lines " + num(r.at + 1) + " to " + num(std::min(n, r.at + 13)) + " of " + num(n) : "By PKHeX's rules, on your computer", 172, 606, 16, PALE);
+    if (r.go) pill({820, 578, 288, 48}, r.yes, true, [this] { press(BtnA); });
+    std::vector<std::pair<std::string, std::string>> h; if (r.go) h.push_back({"A", r.yes}); if (n > 13) h.push_back({"LR", "Scroll"}); h.push_back({"B", r.status == 3 ? "Keep it as it was" : "Close"}); hints(h, true);
 }

@@ -50,6 +50,7 @@ public:
     static void setTrainerName(pksm::PKX&, const std::string&);
     static int maxPP(const pksm::PKX&, int move);
     static void healPP(pksm::PKX&);
+    static void fixMoves(pksm::PKX&); // closes gaps between moves
     static void setShiny(pksm::PKX&, bool);
     static void setSpecies(pksm::PKX&, pksm::Species);
     static int stat(const pksm::PKX&, pksm::Stat); // worked out fresh; -1 when this game's formula isn't supported
