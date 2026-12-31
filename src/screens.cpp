@@ -527,7 +527,7 @@ std::vector<App::Row> App::settingRows()
         std::vector<uint8_t> d; readFile(platform::resources() + "credits.txt", d); Report r{4, "Credits", {}}; std::stringstream in(std::string(d.begin(), d.end())); std::string l;
         while (std::getline(in, l)) { if (l.empty()) r.lines.push_back(""); for (auto& w : wrap(l, 19, false, 930)) r.lines.push_back(w); }
         if (d.empty()) message = "The credits aren't in this build. They are in the project's README."; else report = std::move(r); }});
-    v.push_back({"Version", "0.8.1", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
+    v.push_back({"Version", "0.8.2", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
 void App::drawSettings()

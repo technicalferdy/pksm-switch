@@ -29,8 +29,8 @@ Sam Lantinga and contributors: SDL2
 The Mesa and nouveau projects: graphics drivers used by SDL2
 
 PICTURES, TEXT AND SOUND
-PokeAPI: large Pokémon pictures. github.com/PokeAPI/sprites
-PKHeX: box sprites and balls. Its shiny sprites come from pokesprite by msikma and contributors, and its Legends: Arceus sprites from the National Pokédex Icon Dex by pikafan2000 and contributors
+PokeAPI and contributors: collected the 3D Pokémon pictures, which are from Pokémon HOME. github.com/PokeAPI/sprites
+PKHeX: Poké Balls, eggs, and sprites for the few forms with no 3D picture. Its shiny sprites come from pokesprite by msikma and contributors, and its Legends: Arceus sprites from the National Pokédex Icon Dex by pikafan2000 and contributors
 The Rounded M+ Project Authors: the M PLUS Rounded 1c font
 Sean Barrett and contributors: stb_image and stb_truetype
 David Reid: dr_mp3

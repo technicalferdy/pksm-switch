@@ -1,19 +1,27 @@
 """Packs the downloaded artwork into romfs/art.pak. Usage: pack_art.py <pkhex folder> <pokeapi folder> <output>
-Names: "6-1fs" is a box sprite (species, form, female, shiny), "h6s" a large image, "ball4" a Poke Ball."""
+Names: "6-1fs" is a box sprite (species, form, female, shiny), "h6-1fs" the same as a large image, "_ball4" a Poke Ball.
+Both come from Pokemon HOME's 3D pictures. tools/forms.txt says which one shows each form. PKHeX's sprites fill any gaps."""
 import io, os, re, struct, sys
 from multiprocessing import Pool
 from PIL import Image
 
-LARGE = 240  # the size the details panel needs on a 1080p TV
+LARGE, SMALL = 240, 104  # what the details panel and a box slot need on a 1080p TV
 
 
-def large(job):
-    name, path = job
+def render(job):
+    """One 3D picture, trimmed and in both sizes, for every name that uses it."""
+    path, names = job
     im = Image.open(path).convert("RGBA")
-    im.thumbnail((LARGE, LARGE), Image.LANCZOS)
-    out = io.BytesIO()
-    im.quantize(256, method=Image.Quantize.FASTOCTREE).save(out, "PNG", optimize=True)
-    return name, out.getvalue()
+    im = im.crop(im.getchannel("A").getbbox() or (0, 0) + im.size)
+    made = {}
+    for size, prefix in ((LARGE, "h"), (SMALL, "")):
+        t = im.copy()
+        t.thumbnail((size, size), Image.LANCZOS)
+        out = io.BytesIO()
+        t.quantize(256, method=Image.Quantize.FASTOCTREE).save(out, "PNG", optimize=True)
+        for n in names:
+            made[prefix + n] = out.getvalue()
+    return made
 
 
 def trimmed(path):
@@ -34,17 +42,33 @@ def main(pkhex, pokeapi, target):
                 if f[len(prefix):-4] not in art:
                     art[f[len(prefix):-4]] = trimmed(os.path.join(img, folder, f))
     small = len(art)
-    home, jobs = os.path.join(pokeapi, "sprites", "pokemon", "other", "home"), []
+    home, jobs = os.path.join(pokeapi, "sprites", "pokemon", "other", "home"), {}
+    forms = {str(n): [str(n)] for n in range(1, 1026)}  # file -> the sprites it shows
+    listed = set()
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "forms.txt")) as f:
+        for line in f:
+            if line.startswith("#"):
+                continue
+            species, form, file = line.split()
+            if species not in listed:
+                listed.add(species)
+                forms[species].remove(species)
+            # The app looks for "6", then "6-1". Partner Pikachu and Eevee, and Alcremie, are named as PKHeX names them.
+            name = species if form == "0" else species + "-" + form
+            name = {"25-8": "25-8p", "133-1": "133-1p"}.get(name, name)
+            if species == "869":
+                name = "869-%s-0" % form
+            forms.setdefault(file, []).append(name)
     for sub, end in (("", ""), ("shiny", "s"), ("female", "f"), (os.path.join("shiny", "female"), "fs")):
-        folder = os.path.join(home, sub)
-        for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-            m = re.fullmatch(r"(\d+)\.png", f)
-            if m and 1 <= int(m[1]) <= 1025:
-                jobs.append(("h" + m[1] + end, os.path.join(folder, f)))
+        for file, names in forms.items():
+            path = os.path.join(home, sub, file + ".png")
+            if names and os.path.isfile(path):
+                jobs[path] = [n + end for n in names]
     with Pool() as pool:
-        art.update(pool.map(large, jobs, chunksize=16))
-    if small < 2000 or len(jobs) < 2000:
-        sys.exit("Only found %d small and %d large images, so something didn't download." % (small, len(jobs)))
+        for made in pool.map(render, sorted(jobs.items()), chunksize=16):
+            art.update(made)
+    if small < 2000 or len(jobs) < 2500:
+        sys.exit("Only found %d sprites and %d 3D pictures, so something didn't download." % (small, len(jobs)))
     names = sorted(art, key=lambda n: n.encode())
     pos, head, body = 12 + 32 * len(names), [], []
     for n in names:
@@ -54,7 +78,7 @@ def main(pkhex, pokeapi, target):
     with open(target + ".part", "wb") as f:
         f.write(b"PKSMART1" + struct.pack("<I", len(names)) + b"".join(head) + b"".join(body))
     os.replace(target + ".part", target)
-    print("Artwork ready: %d box sprites and icons, %d large images, %.1f MB" % (small, len(jobs), pos / 1e6))
+    print("Artwork ready: %d 3D pictures, %d images in all, %.1f MB" % (len(jobs), len(art), pos / 1e6))
 
 
 if __name__ == "__main__":

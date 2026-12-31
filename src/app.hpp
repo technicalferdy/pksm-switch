@@ -318,17 +318,18 @@ struct App
         const int form = in(plain) ? 0 : m.form;
         const std::string id = std::to_string(m.species), sh = m.shiny ? "s" : "";
         std::vector<std::string> v;
-        if (large && !form) { if (m.gender == 1) v.push_back("h" + id + "f" + sh); v.push_back("h" + id + sh); }
         auto name = [&](int f) {
             std::string n = id;
             if (f || m.species == 869) n += "-" + std::to_string(f);
             if ((m.species == 25 && f == 8) || (m.species == 133 && f == 1)) n += "p";
             if (m.species == 869) n += "-0"; // Alcremie: the sweet on top isn't read yet
-            return n + (m.gender == 1 && in(byGender) ? "f" : "");
+            return n + (m.gender == 1 && !f && in(byGender) ? "f" : "");
         };
+        if (m.gender == 1 && !form && m.species != 869) v.push_back(id + "f" + sh); // where the female looks different
         v.push_back(name(form) + sh);
         if (m.shiny) v.push_back(name(form));
         if (form) { v.push_back(name(0) + sh); v.push_back(name(0)); }
+        if (large) { const auto small = v; for (auto& n : v) n = "h" + n; v.insert(v.end(), small.begin(), small.end()); }
         return v;
     }
     // The Pokémon's picture, or a coloured disc with its first letters when there is no artwork.
@@ -358,7 +359,7 @@ struct App
     void drawPicker()
     {
         g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("PKSM-NX 0.8.1", 1248, 34, 17, PALE, Right);
+        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("PKSM-NX 0.8.2", 1248, 34, 17, PALE, Right);
         g.round({32, 92, 760, 536}, 10, INDIGO); g.round({816, 92, 432, 536}, 10, INDIGO);
         g.text("Saves found", 52, 126, 20, WHITE, Left, true);
         if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, then reopen PKSM.", 412, 376, 17, hex(0xbbd0fe), Center); }

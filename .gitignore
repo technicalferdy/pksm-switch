@@ -9,6 +9,7 @@
 /romfs/art.pak
 /romfs/art.pak.part
 /art-download/
+/.art-version
 # Copied from core/ by the build
 /romfs/i18n/
 /romfs/personal/
