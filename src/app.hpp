@@ -348,10 +348,17 @@ struct App
     }
 
     // ---- screens
+    std::map<std::string, bool> covers; // by game: whether it has a picture
+    bool cover(const SaveEntry& s, Rect r)
+    {
+        const std::string name = "cover " + s.title; auto it = covers.find(name);
+        if (it == covers.end()) { std::vector<uint8_t> d; it = covers.emplace(name, platform::icon(s, d) && g.add(name, d)).first; }
+        return it->second && g.image(name, r);
+    }
     void drawPicker()
     {
         g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("Version 0.8", 1248, 34, 17, PALE, Right);
+        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("Version 0.8.1", 1248, 34, 17, PALE, Right);
         g.round({32, 92, 760, 536}, 10, INDIGO); g.round({816, 92, 432, 536}, 10, INDIGO);
         g.text("Saves found", 52, 126, 20, WHITE, Left, true);
         if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, then reopen PKSM.", 412, 376, 17, hex(0xbbd0fe), Center); }
@@ -362,10 +369,9 @@ struct App
             g.frame(r, 10, 4, i == pick ? hex(0x8fecfb) : NAVY, NAVY);
             static const uint32_t pal[] = {0x1d7fb8, 0xb3205e, 0x3f6d86, 0xb9301f, 0x6a35a5, 0x1f7a4d, 0xa8662e, 0x2b4fa3};
             uint32_t h = 7; for (char c : saves[i].title) h = h * 31 + uint8_t(c);
-            g.round({r.x + 14, r.y + 14, 140, 118}, 6, hex(pal[h % 8]));
-            g.text(saves[i].title.substr(0, 1), r.x + 84, r.y + 73, 54, WHITE, Center, true);
-            g.text(saves[i].title, r.x + 84, r.y + 156, 16, WHITE, Center, true, 148);
-            g.text(saves[i].locked ? "In use or locked" : saves[i].user, r.x + 84, r.y + 184, 15, saves[i].locked ? hex(0xffd27a) : hex(0xbbd0fe), Center, false, 148);
+            if (const Rect c{r.x + 12, r.y + 12, 144, 144}; !cover(saves[i], c)) { g.round(c, 6, hex(pal[h % 8])); g.text(saves[i].title.substr(0, 1), r.x + 84, r.y + 84, 60, WHITE, Center, true); }
+            g.text(saves[i].title, r.x + 84, r.y + 174, 16, WHITE, Center, true, 148);
+            g.text(saves[i].locked ? "In use or locked" : saves[i].user, r.x + 84, r.y + 198, 15, saves[i].locked ? hex(0xffd27a) : hex(0xbbd0fe), Center, false, 148);
             hit(r, [this, i] { if (pick == i) openSave(); else pick = i; });
         }
         if (saves.size() > 8) g.text("Page " + std::to_string(page + 1) + " of " + std::to_string((saves.size() + 7) / 8), 772, 126, 17, WHITE, Right);
@@ -378,6 +384,7 @@ struct App
             g.text(look ? "View only for now" : "Opening a save is safe", 856, 232, 18, WHITE, Left, true);
             const char* t[2][3] = {{"Nothing is written until you choose", "Save. PKSM backs the save up first,", "then checks what it wrote."}, {"You can look through your boxes.", "Changing this game's saves isn't", "supported yet."}};
             for (int i = 0; i < 3; i++) g.text(t[look][i], 856, 264 + i * 26, 16, WHITE);
+            cover(s, {948, 368, 168, 168});
             pill({836, 556, 392, 52}, "Load", true, [this] { openSave(); });
         }
         hints({{"A", "Load"}, {"+", "Exit"}}, true);

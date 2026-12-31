@@ -27,6 +27,8 @@ namespace platform
     bool writeSave(const SaveEntry&, const std::vector<uint8_t>& data, std::string& error); // only Session calls this, after its checks
     bool backup(const SaveEntry&, const std::vector<uint8_t>& data, std::string& where);
     std::vector<BackupFile> backups(const SaveEntry&); // newest first
+    bool gameIcon(const SaveEntry&, std::vector<uint8_t>& out); // the picture the HOME Menu shows, straight from the console
+    bool icon(const SaveEntry&, std::vector<uint8_t>& out); // the user's own picture from the icons folder, or else the game's
     bool network(); // turns Wi-Fi use on the first time it is needed
     std::vector<uint32_t> broadcasts(); // addresses that reach every device on the network, in network byte order
     void playMusic(bool on); // the .mp3 files in the music folder, in a random order

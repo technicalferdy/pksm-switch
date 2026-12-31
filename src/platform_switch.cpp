@@ -3,6 +3,7 @@
 #include "bank.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <memory>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <arpa/inet.h>
@@ -30,7 +31,7 @@ namespace
     }
 
     PadState pad; PadRepeater repeat;
-    bool account = false, sockets = false;
+    bool account = false, sockets = false, games = false;
     struct Title { u64 id; const char *name, *file; };
     constexpr Title TITLES[] = {
         {0x010003F003A34000, "Let's Go, Pikachu!", "savedata.bin"}, {0x0100187003A36000, "Let's Go, Eevee!", "savedata.bin"},
@@ -59,13 +60,22 @@ bool platform::init(std::string& error)
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
     padRepeaterInitialize(&repeat, 20, 5);
-    for (const char* d : {"sdmc:/switch", "sdmc:/switch/pksm", "sdmc:/switch/pksm/backups", "sdmc:/switch/pksm/dumps", "sdmc:/switch/pksm/banks", "sdmc:/switch/pksm/inject", "sdmc:/switch/pksm/saves", "sdmc:/switch/pksm/music"}) mkdir(d, 0777);
+    for (const char* d : {"sdmc:/switch", "sdmc:/switch/pksm", "sdmc:/switch/pksm/backups", "sdmc:/switch/pksm/dumps", "sdmc:/switch/pksm/banks", "sdmc:/switch/pksm/inject", "sdmc:/switch/pksm/saves", "sdmc:/switch/pksm/music", "sdmc:/switch/pksm/icons"}) mkdir(d, 0777);
     if (R_FAILED(romfsInit())) { error = "Could not open the app's own files."; return false; }
     account = R_SUCCEEDED(accountInitialize(AccountServiceType_System)) || R_SUCCEEDED(accountInitialize(AccountServiceType_Application));
     return true;
 }
-void platform::exit() { if (sockets) socketExit(); if (account) accountExit(); romfsExit(); }
+void platform::exit() { if (games) nsExit(); if (sockets) socketExit(); if (account) accountExit(); romfsExit(); }
 std::string platform::resources() { return "romfs:/"; }
+bool platform::gameIcon(const SaveEntry& s, std::vector<uint8_t>& out)
+{
+    if (!s.app) return false;
+    if (!games) games = R_SUCCEEDED(nsInitialize());
+    if (!games) return false;
+    auto data = std::make_unique<NsApplicationControlData>(); u64 size = 0; // too big for the stack
+    if (R_FAILED(nsGetApplicationControlData(NsApplicationControlSource_Storage, s.app, data.get(), sizeof *data, &size)) || size <= sizeof data->nacp || size > sizeof *data) return false;
+    out.assign(data->icon, data->icon + (size - sizeof data->nacp)); return true;
+}
 bool platform::network()
 {
     if (!sockets) sockets = R_SUCCEEDED(socketInitializeDefault());
