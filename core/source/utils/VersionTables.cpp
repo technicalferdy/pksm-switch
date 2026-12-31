@@ -1812,6 +1812,7 @@ namespace pksm
                     Species::Rhydon, Species::Goldeen, Species::Seaking, Species::MrMime,
                     Species::Magikarp, Species::Gyarados, Species::Lapras, Species::Ditto,
                     Species::Eevee, Species::Vaporeon, Species::Jolteon, Species::Flareon,
+                    Species::Porygon,
                     Species::Snorlax, Species::Mewtwo, Species::Mew, Species::Hoothoot,
                     Species::Noctowl, Species::Chinchou, Species::Lanturn, Species::Pichu,
                     Species::Cleffa, Species::Togepi, Species::Togetic, Species::Natu,
@@ -2195,6 +2196,14 @@ namespace pksm
             case GameVersion::SW:
             case GameVersion::SH:
             case GameVersion::PLA:
+            {
+                static const std::set<Ability> items = std::invoke(
+                    []()
+                    {
+                        return create_set_consecutive<Ability>(Ability::Stench, Ability::AsOneG);
+                    });
+                return items;
+            }
             case GameVersion::SL:
             case GameVersion::VL:
             case GameVersion::ZA:
@@ -2202,8 +2211,13 @@ namespace pksm
                 static const std::set<Ability> items = std::invoke(
                     []()
                     {
-                        return create_set_consecutive<Ability>(Ability::Stench, Ability::AsOneG);
-                    }); // AsOneG for all these games
+                        std::set<Ability> ret;
+                        for (u16 i = 1; i <= 310; i++) // Poison Puppeteer
+                        {
+                            ret.emplace(Ability{i});
+                        }
+                        return ret;
+                    });
                 return items;
             }
             default:
@@ -2225,8 +2239,8 @@ namespace pksm
             static const std::set<Ball> items = std::invoke(
                 []()
                 {
-                    return create_set_consecutive<Ball>(Ball::Master, Ball::Beast);
-                }); // LAOrigin exists in these games too technically, but Beast for now
+                    return create_set_consecutive<Ball>(Ball::Master, Ball::LAOrigin);
+                }); // Pokémon brought from Legends: Arceus keep its balls
             return items;
         }
         switch ((Generation)version)

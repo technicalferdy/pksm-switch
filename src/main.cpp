@@ -11,6 +11,7 @@ int main(int argc, char** argv)
     std::deque<std::string> typed; for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--text") typed.push_back(argv[i + 1]);
     if (!platform::init(error)) { platform::exit(); return 1; }
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) { platform::exit(); return 1; }
+    SDL_InitSubSystem(SDL_INIT_AUDIO); // without sound, PKSM just has no music
 #ifdef __SWITCH__
     const int w = 1920, h = 1080; const Uint32 flags = SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC;
 #else
@@ -27,7 +28,7 @@ int main(int argc, char** argv)
         {
             a.g.openArt(platform::resources() + "art.pak");
             i18n::init(pksm::Language::ENG);
-            a.loadChecker(); a.saves = platform::listSaves();
+            a.loadSettings(); platform::playMusic(a.music); a.saves = platform::listSaves();
             code = 0;
             if (!shot.empty())
             {

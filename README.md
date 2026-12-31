@@ -14,40 +14,44 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.7)
+## What works (0.8)
 
-- Finding saves for every user on the console
-- Storage: a 40-box bank beside the game's boxes. Move, copy, release, swap boxes, save a Pokémon to a file
+- Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
+- Storage: your party and boxes beside a bank. Move, copy, release, swap boxes, pick up several at once (ZL), filter (ZR), sort, and save a Pokémon to a file
+- Banks: as many as you like, up to 500 boxes each, with names for banks and their boxes
+- Bringing Pokémon from one game into another, where PKSM-Core knows the way. PKSM asks first
 - New Pokémon in any empty slot, under the open save's own trainer name, ID, secret ID, gender and language
-- Editor: species, form, nickname, level, gender, shiny, nature, ability, item, ball, IVs, EVs, moves, trainer and Tera type
+- Editor: species, form, nickname, level, gender, shiny, nature, ability, item, ball, IVs, EVs or effort levels, moves, trainer, language, where and when it was met, origin game, egg details, Pokérus, Hidden Power, Tera type, ribbons and marks, and the raw data
 - Bag: add, remove and change amounts. Key items and similar are view only
+- Tools: money, trainer name and IDs, every TM, one of every Pokémon, complete the Pokédex, change many Pokémon at once, and add Pokémon files from `/switch/pksm/inject`
+- Events: PKHeX's collection of event Pokémon for the open game, with a computer's help (below)
 - Legality checks for one Pokémon or a whole box, by PKHeX's rules, with a computer's help (below)
 - Make legal: finds a legal version and lists every change before you accept it
-- Settings: money, and restoring backups
+- Settings: restoring backups, names in six languages, and music from .mp3 files in `/switch/pksm/music`
 - Controller and touch
 
-Writing has only been tested on made-up FireRed, Let's Go and Violet saves so far, never on a real one.
+Writing has only been tested on made-up saves so far, never on a real one.
 
-| Games | Reading tested with |
+| Games | Tested with |
 | --- | --- |
-| Scarlet, Violet | A real Violet save on a Switch |
-| Let's Go Pikachu, Let's Go Eevee | Made-up saves only |
-| Brilliant Diamond, Shining Pearl | Made-up saves only |
-| FireRed, LeafGreen (2026 Switch releases, all six languages) | Made-up saves only |
-| Sword, Shield, Legends: Arceus, Legends: Z-A | Not tested yet |
+| Scarlet, Violet | Reading: a real Violet save on a Switch. Writing: made-up saves |
+| FireRed, LeafGreen, Sword, Shield, Legends: Arceus, Legends: Z-A, Let's Go | Made-up saves |
+| Older saves as files: Black, Black 2, X, Omega Ruby, Sun, Ultra Sun | Made-up saves |
+| Other Gen 3, 4, 5, 6 and 7 saves as files | Not tested |
+| Brilliant Diamond, Shining Pearl, and Gen 1 and 2 | Made-up saves, looking only |
 
 Limits for now:
 
-- Brilliant Diamond and Shining Pearl can only be viewed.
+- Brilliant Diamond and Shining Pearl can only be viewed. Gen 1 and 2 saves can be viewed and copied from.
 - Let's Go Pokémon can be edited and copied to the bank, but not moved, because that game keeps the party inside the boxes.
-- Pokémon can't move between different games. The bank holds them all, but each goes back only to the kind of game it came from.
+- A converted Pokémon has no Pokémon HOME record, so PKHeX may not call it legal.
 - Legality checks and fixes don't cover Brilliant Diamond and Shining Pearl yet. Eggs can be checked but not fixed.
 
-Not built yet: events and scripts.
+Left out from the 3DS version: QR codes (the Switch has no camera), GPSS sharing, custom scripts, and menus in other languages.
 
 ## Legality checker
 
-PKHeX's rules are too big to run inside the Switch app, so a computer on the same Wi-Fi does the checking, as PKSM on the 3DS does. On a Mac, double-click `Legality Checker.command` and leave its window open. PKSM finds it by itself, or you can type its address in Settings. It answers only devices on the home network, and Pokémon never leave it.
+PKHeX's rules and events are too big to run inside the Switch app, so a computer on the same Wi-Fi does that part, as PKSM on the 3DS does. On a Mac, double-click `Legality Checker.command` and leave its window open. PKSM finds it by itself, or you can type its address in Settings. It answers only devices on the home network, and Pokémon never leave it.
 
 Elsewhere, install .NET 10, put PKHeX 26.12.02 in `checker/pkhex`, and run `dotnet run -c Release --project checker`.
 
@@ -82,13 +86,14 @@ GPLv3, see [LICENSE](LICENSE). PKSM-Core adds terms under section 7 of the GPL, 
 
 - **PKSM and PKSM-Core** by FlagBrew. `core/` is PKSM-Core at `d9bca6fcdf` with these fixes, found by comparing it with PKHeX (`tests/compare_pkhex.cpp`) in December 2026:
   - Scarlet, Violet and Z-A: species numbers from 917 up, gender, hyper training, and species data for regional forms
-  - Legends: Arceus: ball, level met and trainer gender positions, and its own species data
+  - Legends: Arceus: ball, level met, places and trainer gender positions, ribbons, and its own species data
   - Sword and Shield: hyper training in stats. Let's Go: species data for forms
+  - Porygon in Sword and Shield, and the abilities and balls of Scarlet, Violet and Z-A
   The layouts and icon are based on PKSM.
-- **[PKHeX](https://github.com/kwsch/PKHeX)** (GPLv3): the legality rules, the Brilliant Diamond and Shining Pearl save layout, move PP, and the box sprite naming rules.
+- **[PKHeX](https://github.com/kwsch/PKHeX)** (GPLv3): the legality rules, the Brilliant Diamond and Shining Pearl save layout, move PP, place names, which forms each game has, the events, and the box sprite naming rules.
 - **[Auto Legality Mod](https://github.com/santacrab2/PKHeX-Plugins)** 26.12.02 (MIT), by Archit Date, santacrab2 and others: an unmodified copy is in `checker/automod`.
 - **[MonHex](https://github.com/9cs/MonHex)** (GPLv3): the Switch Makefile is adapted from it.
 - **[pkHouse](https://github.com/Insektaure/pkHouse)**: used to check game IDs.
-- **M PLUS Rounded 1c** (SIL OFL), and **stb_truetype** and **stb_image** (public domain / MIT).
+- **M PLUS Rounded 1c** (SIL OFL), and **stb_truetype**, **stb_image** and **dr_mp3** (public domain / MIT).
 
 Pokémon images are not in this repository. The build downloads them from PKHeX and [PokeAPI](https://github.com/PokeAPI/sprites). They belong to Nintendo, Creatures and GAME FREAK, and end up inside the `pksm.nro` you build.

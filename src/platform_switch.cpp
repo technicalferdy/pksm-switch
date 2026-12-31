@@ -1,5 +1,7 @@
 #ifdef __SWITCH__
 #include "platform.hpp"
+#include "bank.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <dirent.h>
 #include <sys/stat.h>
@@ -57,7 +59,7 @@ bool platform::init(std::string& error)
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
     padRepeaterInitialize(&repeat, 20, 5);
-    for (const char* d : {"sdmc:/switch", "sdmc:/switch/pksm", "sdmc:/switch/pksm/backups", "sdmc:/switch/pksm/dumps"}) mkdir(d, 0777);
+    for (const char* d : {"sdmc:/switch", "sdmc:/switch/pksm", "sdmc:/switch/pksm/backups", "sdmc:/switch/pksm/dumps", "sdmc:/switch/pksm/banks", "sdmc:/switch/pksm/inject", "sdmc:/switch/pksm/saves", "sdmc:/switch/pksm/music"}) mkdir(d, 0777);
     if (R_FAILED(romfsInit())) { error = "Could not open the app's own files."; return false; }
     account = R_SUCCEEDED(accountInitialize(AccountServiceType_System)) || R_SUCCEEDED(accountInitialize(AccountServiceType_Application));
     return true;
@@ -89,6 +91,7 @@ bool platform::askText(const std::string& title, std::string& text, int maxLengt
 }
 bool platform::writeSave(const SaveEntry& s, const std::vector<uint8_t>& d, std::string& error)
 {
+    if (!s.app) { if (writeFile(s.path, d)) return true; error = "The file could not be written."; return false; }
     AccountUid uid; uid.uid[0] = s.uid[0]; uid.uid[1] = s.uid[1]; Result rc = 0;
     if (!mount(s.app, uid, rc, true)) { error = "The console would not open the save for writing. Is the game still running?"; return false; }
     bool ok = false; const std::string file = findFile(s.path);
@@ -139,10 +142,15 @@ std::vector<SaveEntry> platform::listSaves()
             v.push_back({name, t.name, t.id, {ids[i].uid[0], ids[i].uid[1]}, t.file, !ok});
         }
     }
+    // Saves from older games, kept as files. They are opened and written in place.
+    const std::string dir = dataFolder() + "saves/"; std::vector<std::string> names;
+    if (DIR* d = opendir(dir.c_str())) { while (dirent* e = readdir(d)) if (e->d_name[0] != '.') names.push_back(e->d_name); closedir(d); }
+    std::sort(names.begin(), names.end()); for (auto& n : names) v.push_back({"saves folder", n.substr(0, n.find_last_of('.')), 0, {0, 0}, dir + n});
     return v;
 }
 bool platform::readSave(const SaveEntry& s, std::vector<uint8_t>& out, std::string& error)
 {
+    if (!s.app) { if (readFile(s.path, out)) return true; error = "That file could not be read."; return false; }
     AccountUid uid; uid.uid[0] = s.uid[0]; uid.uid[1] = s.uid[1];
     Result rc = 0;
     if (!mount(s.app, uid, rc))

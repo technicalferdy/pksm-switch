@@ -1,6 +1,8 @@
 #include "session.hpp"
 #include "pkx/PK3.hpp"
 #include "move_pp.hpp"
+#include "places.hpp"
+#include "absent.hpp"
 #include "pkx/PB7.hpp"
 #include "pkx/PK9.hpp"
 #include "utils/DateTime.hpp"
@@ -9,13 +11,16 @@
 #include "utils/i18n.hpp"
 #include "utils/random.hpp"
 #include <algorithm>
+#include <dirent.h>
+#include <set>
+#include <tuple>
+#include <cmath>
 #include <cstdio>
 
 using namespace pksm;
-static constexpr auto LANG = Language::ENG;
 static const char* gameOf(const std::string& k)
 {
-    return k == "pk3" ? "FireRed or LeafGreen" : k == "pb7" ? "Let's Go" : k == "pk8" ? "Sword or Shield" : k == "pa8" ? "Legends: Arceus" : k == "pk9" ? "Scarlet or Violet" : k == "pa9" ? "Legends: Z-A" : "another game";
+    return k == "pk1" ? "a Gen 1 game" : k == "pk2" ? "a Gen 2 game" : k == "pk4" ? "a Gen 4 game" : k == "pk5" ? "a Gen 5 game" : k == "pk6" ? "a Gen 6 game" : k == "pk7" ? "a Gen 7 game" : k == "pk3" ? "a Gen 3 game" : k == "pb7" ? "Let's Go" : k == "pk8" ? "Sword or Shield" : k == "pa8" ? "Legends: Arceus" : k == "pk9" ? "Scarlet or Violet" : k == "pa9" ? "Legends: Z-A" : "another game";
 }
 
 std::string Session::open(const SaveEntry& e)
@@ -24,8 +29,9 @@ std::string Session::open(const SaveEntry& e)
     if (!platform::readSave(e, original, err)) return err;
     view = SaveView::open(original, err); if (!view) return err;
     if (view->game.empty()) view->game = e.title;
-    if (editable()) kind = Bank::kind(*sav().emptyPkm());
-    bank.load(platform::dataFolder() + "bank.pknx");
+    if (view->core()) kind = Bank::kind(*sav().emptyPkm());
+    if (bankNames().empty()) bankName = "Main";
+    bank.load(bankFile(bankName));
     return "";
 }
 void Session::close() { view.reset(); original.clear(); kind.clear(); changed = false; bank.changed = false; }
@@ -33,6 +39,13 @@ void Session::close() { view.reset(); original.clear(); kind.clear(); changed = 
 std::unique_ptr<PKX> Session::get(Place p) const
 {
     if (p.bank) return bank.get(p.box, p.slot);
+    if (p.box == partyBox())
+    {
+        if (p.slot >= view->core()->partyCount()) return nullptr;
+        auto k = view->core()->pkm(u8(p.slot)); if (!k || k->species() == Species::None) return nullptr;
+        if (k->isEncrypted()) k->decrypt();
+        return k;
+    }
     auto* s = view->core(); if (!s || p.box * 30 + p.slot >= s->maxSlot()) return nullptr;
     auto k = s->pkm(u8(p.box), u8(p.slot));
     if (!k || k->species() == Species::None) return nullptr;
@@ -41,17 +54,18 @@ std::unique_ptr<PKX> Session::get(Place p) const
 }
 Mon Session::mon(Place p) const
 {
-    if (!p.bank) return view->mon(p.box, p.slot);
-    auto k = bank.get(p.box, p.slot); return k ? describe(*k) : Mon{};
+    if (!p.bank && p.box != partyBox()) return view->mon(p.box, p.slot);
+    auto k = get(p); return k ? describe(*k) : Mon{};
 }
 std::string Session::check(Place to, const PKX* pk) const
 {
     if (to.bank) return bank.usable() ? "" : bank.error;
-    if (!editable()) return "Changing Brilliant Diamond and Shining Pearl saves isn't supported yet.";
-    if (to.box * 30 + to.slot >= view->core()->maxSlot()) return "That slot doesn't exist in this game.";
+    if (!editable()) return locked();
+    if (to.box == partyBox()) { if (to.slot >= 6) return "A party only has six places."; }
+    else if (to.box * 30 + to.slot >= view->core()->maxSlot()) return "That slot doesn't exist in this game.";
     if (!pk) return "";
-    if (Bank::kind(*pk) != kind) return std::string("This Pokémon is from ") + gameOf(Bank::kind(*pk)) + ". Moving Pokémon between different games isn't supported yet.";
-    if (view->core()->availableSpecies().count(pk->species()) == 0) return pk->species().localize(LANG) + " doesn't exist in this game.";
+    if (Bank::kind(*pk) != kind) return std::string("This Pokémon is from ") + gameOf(Bank::kind(*pk)) + ". It has to be converted first.";
+    if (!exists(pk->species(), 0) && !exists(pk->species(), pk->alternativeForm())) return pk->species().localize(LANG) + " doesn't exist in this game.";
     return "";
 }
 // Let's Go keeps the party inside the boxes and expects no gaps, so its Pokémon can be edited and copied out, not moved.
@@ -62,38 +76,58 @@ std::string Session::partyLock(Place p) const
 void Session::put(Place p, const PKX* pk)
 {
     if (p.bank) { bank.put(p.box, p.slot, pk); return; }
+    if (p.box == partyBox()) { partyPut(p.slot, pk); return; }
     auto& s = sav();
     if (pk) { s.pkm(*pk, u8(p.box), u8(p.slot), false); s.dex(*pk); }
     else s.pkm(*s.emptyPkm(), u8(p.box), u8(p.slot), false);
     changed = true;
 }
-std::string Session::move(Place a, Place b)
+void Session::partyPut(int slot, const PKX* pk)
+{
+    auto& s = sav(); const int n = s.partyCount(); changed = true;
+    if (pk)
+    {
+        auto c = pk->partyClone(); if (c->isEncrypted()) c->decrypt();
+        finish(*c); const int at = std::min(slot, n); s.pkm(*c, u8(at)); if (at == n) s.partyCount(u8(n + 1)); s.dex(*c); return;
+    }
+    if (slot >= n) return;
+    for (int i = slot; i + 1 < n; i++) { auto next = s.pkm(u8(i + 1)); if (next->isEncrypted()) next->decrypt(); s.pkm(*next, u8(i)); } // no gaps
+    s.pkm(*s.emptyPkm()->partyClone(), u8(n - 1)); s.partyCount(u8(n - 1));
+}
+std::string Session::move(Place a, Place b, bool conv)
 {
     if (a == b) return "";
     auto x = get(a), y = get(b); if (!x) return "There's nothing in that slot.";
+    if (!a.bank && a.box == partyBox() && !y && (b.bank || b.box != partyBox()) && sav().partyCount() < 2) return "You need at least one Pokémon in your party.";
+    if (!a.bank && a.box == partyBox() && !b.bank && b.box == partyBox() && !y) return ""; // a gap at the end isn't a place
+    if (conv && !b.bank) { std::string e; auto c = convert(*x, e); if (!c) return e; x = std::move(c); }
     for (auto& e : {partyLock(a), partyLock(b), check(b, x.get()), check(a, y.get())}) if (!e.empty()) return e;
     put(b, x.get()); put(a, y.get()); return "";
 }
-std::string Session::copy(Place a, Place b)
+std::string Session::copy(Place a, Place b, bool conv)
 {
     auto x = get(a); if (!x) return "There's nothing in that slot.";
     if (get(b)) return "Pick an empty slot for the copy.";
+    if (conv && !b.bank) { std::string e; auto c = convert(*x, e); if (!c) return e; x = std::move(c); }
     for (auto& e : {partyLock(b), check(b, x.get())}) if (!e.empty()) return e;
     put(b, x.get()); return "";
 }
 std::string Session::release(Place p)
 {
     for (auto& e : {partyLock(p), check(p, nullptr)}) if (!e.empty()) return e;
+    if (!p.bank && p.box == partyBox() && sav().partyCount() < 2) return "You need at least one Pokémon in your party.";
     put(p, nullptr); return "";
 }
 std::string Session::clearBox(bool inBank, int box)
 {
+    if (!inBank && box == partyBox()) return "The party can't be emptied.";
     for (auto& e : {partyLock({inBank, box, 0}), check({inBank, box, 0}, nullptr)}) if (!e.empty()) return e;
     for (int i = 0; i < 30; i++) if (check({inBank, box, i}, nullptr).empty() && get({inBank, box, i})) put({inBank, box, i}, nullptr);
     return "";
 }
 std::string Session::swapBoxes(int bankBox, int gameBox)
 {
+    if (gameBox == partyBox()) return "The party can't be swapped with a whole box.";
     for (int i = 0; i < 30; i++)
     {
         auto x = get({true, bankBox, i}), y = get({false, gameBox, i});
@@ -121,7 +155,7 @@ std::string Session::canCreate(Place p) const
 GameVersion Session::version() const
 {
     // FireRed and LeafGreen saves look the same, so go by the game that the save came from.
-    if (kind == "pk3") return (entry.title + entry.path).find("Leaf") != std::string::npos ? GameVersion::LG : GameVersion::FR;
+    if (kind == "pk3" && view->core()->version() == GameVersion::FR) return (entry.title + entry.path).find("Leaf") != std::string::npos ? GameVersion::LG : GameVersion::FR;
     return view->core()->version();
 }
 Language Session::language() const
@@ -135,11 +169,10 @@ std::unique_ptr<PKX> Session::create(Species sp)
 {
     auto& s = sav(); auto p = s.emptyPkm()->partyClone(); const auto any = [](u32 most) { return pksm::randomNumber(0, most); };
     p->encryptionConstant(any(0xFFFFFFFE) + 1); p->PID(any(0xFFFFFFFE) + 1);
-    p->language(language()); p->version(version());
-    p->TID(s.TID()); p->SID(s.SID()); setTrainerName(*p, s.otName()); p->otGender(s.gender());
+    setMine(*p);
     p->nature(Nature(u8(any(24)))); p->gender(any(1) ? Gender::Female : Gender::Male);
     p->ball(kind == "pa8" ? Ball::LAPoke : Ball::Poke);
-    p->species(sp); setSpecies(*p, sp); p->level(50); p->metLevel(50); p->metDate(Date::today());
+    p->species(sp); setSpecies(*p, sp); firstForm(*p); p->level(50); p->metLevel(50); p->metDate(Date::today());
     for (Stat t : {Stat::HP, Stat::ATK, Stat::DEF, Stat::SPD, Stat::SPATK, Stat::SPDEF}) p->iv(t, u16(any(31)));
     p->currentFriendship(p->baseFriendship());
     if (kind == "pk9") { auto& q = static_cast<PK9&>(*p); q.teraTypeOriginal(u8(p->type1())); q.teraTypeOverride(19); }
@@ -161,6 +194,14 @@ bool Session::same(SaveView& a, SaveView& b)
 {
     if (a.trainer != b.trainer || a.tid != b.tid || a.money != b.money || a.boxes != b.boxes) return false;
     auto &x = *a.core(), &y = *b.core();
+    if (x.partyCount() != y.partyCount()) return false;
+    for (int i = 0; i < x.partyCount(); i++)
+    {
+        auto p = x.pkm(u8(i)), q = y.pkm(u8(i));
+        if (p->isEncrypted()) p->decrypt();
+        if (q->isEncrypted()) q->decrypt();
+        if (!std::ranges::equal(p->rawData(), q->rawData())) return false;
+    }
     for (int i = 0; i < x.maxSlot(); i++)
     {
         auto p = x.pkm(u8(i / 30), u8(i % 30)), q = y.pkm(u8(i / 30), u8(i % 30));
@@ -195,7 +236,9 @@ std::string Session::save(std::string& backup)
     {
         // First prove PKSM can rewrite the untouched save exactly. If it can't, it doesn't understand this save well enough to change it.
         auto plain = SaveView::open(original, e); const auto back = plain && plain->core() ? plain->exportFile() : std::vector<uint8_t>{};
-        if (back != original)
+        // An old save kept as a file on the SD card may be tidied up a little on the way, as long as it holds the same things.
+        std::string e2; std::unique_ptr<SaveView> tidy; if (entry.app == 0 && back != original && back.size() == original.size()) tidy = SaveView::open(back, e2);
+        if (back != original && !(tidy && tidy->core() && same(*plain, *tidy) && [&] { auto again = tidy->exportFile(); size_t n = 0; for (size_t i = 0; i < back.size(); i++) n += again[i] != back[i]; return n <= 160; }())) // Gen 7 signs its saves with something random
         {
             size_t n = 0, at = 0; for (size_t i = 0; i < std::min(back.size(), original.size()); i++) if (back[i] != original[i] && !n++) at = i;
             char t[200]; snprintf(t, sizeof t, "PKSM can't yet rewrite this save exactly, so nothing was written. Your save is safe. Details: %u bytes differ, first at 0x%X.", unsigned(n), unsigned(at)); return t;
@@ -206,7 +249,7 @@ std::string Session::save(std::string& backup)
         if (!again || !again->core() || !same(*view, *again)) return "PKSM's own check of the new save failed, so nothing was written. " + e;
     }
     // Bank first: if the game's save then fails, the bank goes back to how it was, so no Pokémon can vanish between the two.
-    const std::string file = platform::dataFolder() + "bank.pknx"; std::vector<uint8_t> before; const bool had = readFile(file, before), touched = bank.changed;
+    const std::string file = bankFile(bankName); std::vector<uint8_t> before; const bool had = readFile(file, before), touched = bank.changed;
     if (!bank.save(e)) return e + " Nothing was written to the game.";
     if (changed)
     {
@@ -236,11 +279,37 @@ static void fill3(PKX& pk, size_t from, size_t size)
     auto d = pk.rawData(); bool end = false;
     for (size_t i = from; i < from + size; i++) { if (d[i] == 0xFF) end = true; if (end) d[i] = 0xFF; }
 }
+// The names of places depend on the game the Pokémon comes from.
+std::vector<std::pair<int, std::string>> Session::places(const PKX& pk)
+{
+    std::vector<std::pair<int, std::string>> v; auto from = [&](auto& t) { for (auto& p : t) v.push_back({p.id, p.name}); };
+    const std::string k = Bank::kind(pk); const int o = int(u8(pk.version())); Generation g = pk.generation();
+    if (o == 47 || k == "pa8") { from(PLACES_PLA); return v; }
+    if (o == 52 || (k == "pa9" && o < 42)) { from(PLACES_ZA); return v; }
+    if (o == 50 || o == 51 || (k == "pk9" && o < 20)) { from(PLACES_SV); return v; }
+    if (g > Generation::FIVE || g == Generation::LGPE) g = o >= 44 && o <= 49 ? Generation::EIGHT : o == 42 || o == 43 ? Generation::LGPE : o >= 30 && o <= 41 ? Generation::SEVEN : o >= 24 && o <= 27 ? Generation::SIX : o >= 20 && o <= 23 ? Generation::FIVE : k == "pb7" ? Generation::LGPE : k == "pk6" ? Generation::SIX : k == "pk7" ? Generation::SEVEN : Generation::EIGHT;
+    for (auto& [i, n] : i18n::rawLocations(LANG, g)) if (i && !n.empty()) v.push_back({i, n});
+    return v;
+}
+int Session::forms(Species sp) const
+{
+    if (kind != "pb7") return std::max<int>(1, view->core()->formCount(sp));
+    static const std::set<int> alolan = {19, 20, 26, 27, 28, 37, 38, 50, 51, 52, 53, 74, 75, 76, 88, 89, 103, 105}; return alolan.count(int(sp)) ? 2 : 1; // the core has no count for Let's Go
+}
+bool Session::exists(Species sp, int form) const
+{
+    const auto& s = *view->core(); if (!s.availableSpecies().count(sp) || (form && form >= forms(sp))) return false;
+    auto none = [&](auto& t) { for (auto& a : t) if (a.species == u16(sp) && (a.form == form || a.form == 255)) return true; return false; };
+    return !(kind == "pb7" ? none(ABSENT_7B) : kind == "pk8" ? none(ABSENT_8) : kind == "pa8" ? none(ABSENT_8A) : kind == "pk9" ? none(ABSENT_9) : kind == "pa9" ? none(ABSENT_9A) : false);
+}
+std::vector<Species> Session::species() const { std::vector<Species> v; for (auto x : view->core()->availableSpecies()) for (int f = 0; int(x) && f < forms(x); f++) if (exists(x, f)) { v.push_back(x); break; } return v; }
+void Session::firstForm(PKX& pk) const { const int n = forms(pk.species()); if (exists(pk.species(), pk.alternativeForm())) return; for (int f = 0; f < n; f++) if (exists(pk.species(), f)) { pk.alternativeForm(u16(f)); pk.setAbility(pk.abilityNumber() >> 1); return; } }
 int Session::maxPP(const PKX& pk, int i)
 {
     const std::string k = Bank::kind(pk); const size_t m = size_t(int(pk.move(u8(i))));
     auto from = [m](auto& t) { return m < std::size(t) ? int(t[m]) : 0; };
-    const int base = k == "pk3" ? from(PP_3) : k == "pb7" ? from(PP_7B) : k == "pk8" ? from(PP_8) : k == "pa8" ? from(PP_8A) : k == "pk9" ? from(PP_9) : from(PP_9A);
+    const int base = k == "pk3" ? from(PP_3) : k == "pk4" ? from(PP_4) : k == "pk5" ? from(PP_5) : k == "pk6" ? from(PP_6) : k == "pk7" ? from(PP_7) : k == "pb7" ? from(PP_7B) : k == "pk8" ? from(PP_8) : k == "pa8" ? from(PP_8A) : k == "pk9" ? from(PP_9) : k == "pa9" ? from(PP_9A) : -1;
+    if (base < 0) return pk.maxPP(u8(i));
     return base * (k == "pa8" ? 5 : 5 + pk.PPUp(u8(i))) / 5;
 }
 // Z-A keeps a PP value even in an empty move slot, so empty slots get what the game's own list says.
@@ -267,11 +336,24 @@ static int cp7(const PB7& p)
     float per = p.level() * 4.0f; per /= 100.0f; per += 2.0f;
     return std::min(10000, int(base) + int(awake * per));
 }
+struct Grow : PKX { static u32 need(const PKX& p, u8 i) { return (p.*(&Grow::expTable))(i, p.expType()); } };
+// Party Pokémon carry their level twice; this is the one worked out from experience.
+int Session::trueLevel(const PKX& pk) { u8 i = 1; while (pk.experience() >= Grow::need(pk, i) && ++i < 100) {} return i; }
 // For the two newest games the core only reads back the stats stored earlier, so they are worked out here after an edit.
 int Session::stat(const PKX& pk, Stat s)
 {
     const std::string k = Bank::kind(pk);
-    if (k == "pa8") return -1;
+    if (k == "pa8") // Legends: Arceus has its own formula and effort levels. This follows PKHeX's PA8.cs.
+    {
+        static const int MUL[] = {0, 2, 3, 4, 7, 8, 9, 14, 15, 16, 25}; const auto d = pk.rawData(); const int lv = trueLevel(pk);
+        const int bit = s == Stat::HP ? 0 : s == Stat::ATK ? 1 : s == Stat::DEF ? 2 : s == Stat::SPATK ? 3 : s == Stat::SPDEF ? 4 : 5;
+        const int base = s == Stat::HP ? pk.baseHP() : s == Stat::ATK ? pk.baseAtk() : s == Stat::DEF ? pk.baseDef() : s == Stat::SPATK ? pk.baseSpa() : s == Stat::SPDEF ? pk.baseSpd() : pk.baseSpe();
+        const int iv = d[0x13E] >> bit & 1 ? 31 : pk.iv(s), bias = iv >= 31 ? 3 : iv >= 26 ? 2 : iv >= 20 ? 1 : 0;
+        const int extra = int(std::round((float(std::sqrt(double(base)) * MUL[std::min(10, d[0xA4 + int(u8(s))] + bias)]) + lv) / 2.5f));
+        if (s == Stat::HP) return extra + int(((lv / 100.0f) + 1.0f) * base + lv);
+        const int n = int((((lv / 50.0f) + 1.0f) * base) / 1.5f), nature = d[0x21], up = nature / 5 + 1, down = nature % 5 + 1;
+        return extra + (up == down ? n : up == int(u8(s)) ? n * 110 / 100 : down == int(u8(s)) ? n * 90 / 100 : n);
+    }
     if (k == "pb7") { auto& p = static_cast<const PB7&>(pk); return plain7(p, s) + p.awakened(s); }
     if (k != "pk9" && k != "pa9" && k != "pk8") return pk.stat(s);
     const auto d = pk.rawData(); int base = 0, bit = 0; // the bits of the hyper training byte are in the games' order
@@ -292,9 +374,9 @@ int Session::stat(const PKX& pk, Stat s)
 void Session::finish(PKX& pk)
 {
     const std::string k = Bank::kind(pk);
-    if (pk.isParty() && (k == "pk9" || k == "pa9" || k == "pk8" || k == "pb7"))
+    if (pk.isParty() && (k == "pk9" || k == "pa9" || k == "pk8" || k == "pa8" || k == "pb7"))
     {
-        pk.partyLevel(pk.level()); pk.partyCurrHP(u16(stat(pk, Stat::HP)));
+        pk.partyLevel(u8(trueLevel(pk))); pk.partyCurrHP(u16(stat(pk, Stat::HP)));
         for (Stat s : {Stat::HP, Stat::ATK, Stat::DEF, Stat::SPD, Stat::SPATK, Stat::SPDEF}) pk.partyStat(s, u16(stat(pk, s)));
     }
     else if (pk.isParty()) pk.updatePartyData();
@@ -310,22 +392,36 @@ void Session::setShiny(PKX& pk, bool on)
     const u32 pid = pk.PID(), low = pid & 0xFFFF;
     pk.PID(on ? (u32(pk.TID() ^ pk.SID() ^ low) << 16 | low) : pid ^ 0x10000000);
 }
+void Session::defaultName(PKX& pk, Species s) { std::string n = s.localize(pk.language()); if (pk.generation() <= Generation::FOUR) std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return c < 0x80 ? toupper(c) : c; }); setNickname(pk, n); pk.nicknamed(false); }
 void Session::setSpecies(PKX& pk, Species s) // the same steps as PKSM's species list
 {
     const bool shiny = pk.shiny(), named = pk.nicknamed(); const u8 lv = pk.level();
-    if (!named) { std::string n = s.localize(pk.language()); if (pk.generation() <= Generation::FOUR) std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return c < 0x80 ? toupper(c) : c; }); setNickname(pk, n); }
+    if (!named) defaultName(pk, s);
     pk.species(s); pk.alternativeForm(0); pk.setAbility(0);
     const u8 g = pk.genderType(); // some species have only one gender, or none
     const Gender want = g == 255 ? Gender::Genderless : g == 254 ? Gender::Female : g == 0 ? Gender::Male : pk.gender() == Gender::Genderless ? Gender::Male : pk.gender();
     if (pk.generation() != Generation::THREE && pk.gender() != want) pk.gender(want); // in FireRed and LeafGreen it comes from the PID
     pk.PID(PKX::getRandomPID(pk.species(), want, pk.version(), pk.nature(), 0, pk.abilityNumber(), shiny, pk.TSV(), pk.PID(), pk.generation()));
-    pk.level(lv); setShiny(pk, shiny);
+    pk.level(std::clamp<u8>(lv, 1, 100)); setShiny(pk, shiny);
     if (!named) pk.nicknamed(false);
 }
 
 // ---- bag
-static int idOf(const Item& i) { return i.generation() == Generation::THREE ? static_cast<const Item3&>(i).id3() : i.id(); }
-std::string Session::itemName(int id) { return sav().generation() == Generation::THREE ? i18n::item3(LANG, u16(id)) : i18n::item(LANG, u16(id)); }
+static int idOf(const Item& i)
+{
+    const auto g = i.generation();
+    return g == Generation::ONE ? static_cast<const Item1&>(i).id1() : g == Generation::TWO ? static_cast<const Item2&>(i).id2() : g == Generation::THREE ? static_cast<const Item3&>(i).id3() : i.id();
+}
+static void setId(Item& i, int id)
+{
+    const auto g = i.generation();
+    if (g == Generation::ONE) static_cast<Item1&>(i).id1(u16(id)); else if (g == Generation::TWO) static_cast<Item2&>(i).id2(u16(id)); else if (g == Generation::THREE) static_cast<Item3&>(i).id3(u16(id)); else i.id(u16(id));
+}
+std::string Session::itemName(int id) 
+{
+    const auto g = sav().generation();
+    return g == Generation::ONE ? i18n::item1(LANG, u8(id)) : g == Generation::TWO ? i18n::item2(LANG, u8(id)) : g == Generation::THREE ? i18n::item3(LANG, u16(id)) : i18n::item(LANG, u16(id));
+}
 std::vector<Session::Pouch> Session::pouches()
 {
     using P = Sav::Pouch;
@@ -364,7 +460,7 @@ void Session::setCount(const Pouch& p, const Line& l, int c)
     if (sav().pouchIndexedByItem(p.id)) { it->count(0); sav().item(*it, p.id, u16(l.slot)); return; }
     int s = l.slot; // close the gap, because the game stops reading at the first empty slot
     for (; s + 1 < p.slots; s++) { auto n = sav().item(p.id, u16(s + 1)); if (!idOf(*n)) break; sav().item(*n, p.id, u16(s)); }
-    auto e = sav().item(p.id, u16(s)); e->count(0); if (e->generation() == Generation::THREE) static_cast<Item3&>(*e).id3(0); else e->id(0); sav().item(*e, p.id, u16(s));
+    auto e = sav().item(p.id, u16(s)); e->count(0); setId(*e, 0); sav().item(*e, p.id, u16(s));
 }
 std::string Session::addItem(const Pouch& p, int id)
 {
@@ -373,8 +469,190 @@ std::string Session::addItem(const Pouch& p, int id)
     {
         auto it = sav().item(p.id, u16(i)); const int was = idOf(*it);
         if (fixed ? was != id : was != 0) continue;
-        if (!fixed) { if (it->generation() == Generation::THREE) static_cast<Item3&>(*it).id3(u16(id)); else it->id(u16(id)); }
+        if (!fixed) setId(*it, id);
         it->count(1); sav().item(*it, p.id, u16(i)); changed = true; return "";
     }
     return "This pouch is full.";
+}
+
+// ---- banks
+std::vector<std::string> Session::bankNames()
+{
+    std::vector<std::string> v;
+    if (DIR* d = opendir((platform::dataFolder() + "banks").c_str()))
+    {
+        while (dirent* e = readdir(d)) { std::string n = e->d_name; if (n.size() > 5 && n.ends_with(".pknx")) v.push_back(n.substr(0, n.size() - 5)); }
+        closedir(d);
+    }
+    std::sort(v.begin(), v.end()); return v;
+}
+std::string Session::openBank(const std::string& n)
+{
+    if (bank.changed) return "Save your changes first, then switch banks.";
+    bankName = n; bank.load(bankFile(n)); return bank.error;
+}
+std::string Session::deleteBank(const std::string& n)
+{
+    if (n == bankName) return "That bank is open. Switch to another one first.";
+    // Kept as a .bak, so a slip of the finger isn't the end of it.
+    const std::string f = bankFile(n), old = f + ".bak"; remove(old.c_str());
+    return rename(f.c_str(), old.c_str()) == 0 ? "" : "That bank could not be deleted.";
+}
+std::string Session::renameBank(const std::string& to)
+{
+    if (bank.changed) return "Save your changes first, then rename the bank.";
+    for (auto& n : bankNames()) if (n == to) return "There's already a bank with that name.";
+    std::vector<uint8_t> d; const std::string f = bankFile(bankName), t = bankFile(to);
+    if (readFile(f, d) && rename(f.c_str(), t.c_str()) != 0) return "That bank could not be renamed.";
+    rename((f + ".bak").c_str(), (t + ".bak").c_str()); bankName = to; bank.load(t); return bank.error;
+}
+
+// ---- moving several, sorting and converting
+std::string Session::moveGroup(const std::vector<Place>& from, const std::vector<Place>& to, bool copies)
+{
+    std::vector<std::unique_ptr<PKX>> a, b; const auto in = [](const std::vector<Place>& v, Place p) { return std::find(v.begin(), v.end(), p) != v.end(); };
+    for (size_t i = 0; i < from.size(); i++)
+    {
+        if (from[i].box == partyBox() && !from[i].bank) return "Party Pokémon have to be moved one at a time.";
+        if (to[i].box == partyBox() && !to[i].bank) return "Party Pokémon have to be moved one at a time.";
+        a.push_back(get(from[i])); b.push_back(get(to[i]));
+        if (copies && a[i] && b[i]) return "There isn't room for the copies there.";
+        for (auto& e : {copies ? std::string() : partyLock(from[i]), partyLock(to[i]), check(to[i], a[i].get()), copies ? std::string() : check(from[i], b[i].get())}) if (!e.empty()) return e;
+    }
+    if (copies) { for (size_t i = 0; i < from.size(); i++) if (a[i]) put(to[i], a[i].get()); return ""; }
+    // What is pushed out of the target goes into the places that become free, in order.
+    std::vector<std::unique_ptr<PKX>> out; std::vector<Place> room;
+    for (size_t i = 0; i < from.size(); i++) { if (!in(from, to[i])) out.push_back(std::move(b[i])); if (!in(to, from[i])) room.push_back(from[i]); }
+    for (size_t i = 0; i < from.size(); i++) put(to[i], a[i].get());
+    for (size_t i = 0; i < room.size(); i++) put(room[i], out[i].get());
+    return "";
+}
+bool Session::wouldConvert(Place a, Place b) const { if (b.bank || !editable()) return false; auto x = get(a); return x && !sameGame(*x); }
+std::string Session::gameName(Place p) const { auto x = get(p); return x ? gameOf(Bank::kind(*x)) : ""; }
+std::unique_ptr<PKX> Session::convert(const PKX& pk, std::string& e)
+{
+    auto& s = sav(); if (sameGame(pk)) return pk.clone();
+    e = std::string("There's no way to bring a Pokémon from ") + gameOf(Bank::kind(pk)) + " into this game.";
+    if (pk.egg()) { e = "Eggs can't be converted."; return nullptr; }
+    std::unique_ptr<PKX> c; try { c = s.transfer(pk); } catch (const std::exception&) { return nullptr; }
+    if (!c || Bank::kind(*c) != kind) return nullptr;
+    c = c->partyClone(); if (c->isEncrypted()) c->decrypt();
+    // The core works the ability and level out from the plain form, or an old species number. Keep the experience, and the same ability slot.
+    c->experience(pk.experience());
+    if (pk.generation() >= Generation::SIX && c->generation() >= Generation::SIX) for (u8 n = 0; n < 3; n++) if (pk.abilityNumber() == 1 << n) c->setAbility(n);
+    if (!exists(c->species(), 0) && !exists(c->species(), c->alternativeForm())) { e = c->species().localize(LANG) + " doesn't exist in this game."; return nullptr; }
+    if (!exists(c->species(), c->alternativeForm())) { e = "This form of " + c->species().localize(LANG) + " doesn't exist in this game."; return nullptr; }
+    // Leave behind what this game doesn't have.
+    const auto known = s.availableMoves(); int kept = 0;
+    for (u8 i = 0; i < 4; i++)
+    {
+        if (c->move(i) != Move::None && !known.count(c->move(i))) { c->move(i, Move::None); c->PPUp(i, 0); }
+        if (c->generation() >= Generation::SIX && !known.count(c->relearnMove(i))) c->relearnMove(i, Move::None);
+        kept += c->move(i) != Move::None;
+    }
+    if (!kept) { e = "None of its moves exist in this game. Give it one that does first."; return nullptr; }
+    if (c->generation() != Generation::THREE && c->generation() > Generation::TWO)
+    {
+        if (!s.availableItems().count(c->heldItem())) c->heldItem(0);
+        if (!s.availableAbilities().count(c->ability())) c->setAbility(0);
+        if (!s.availableBalls().count(c->ball())) c->ball(Ball::Poke);
+    }
+    fixMoves(*c); healPP(*c); finish(*c); e.clear(); return c;
+}
+const std::vector<std::string>& Session::sortNames()
+{
+    static const std::vector<std::string> v = {"Pokédex number", "Species name", "Level", "Nickname", "Type", "Nature", "Shiny first", "Total IVs", "HP IV", "Attack IV", "Defense IV", "Sp. Atk IV", "Sp. Def IV", "Speed IV", "HP", "Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed", "Trainer name", "Trainer ID", "Friendship", "Ball"};
+    return v;
+}
+std::string Session::sort(bool inBank, int box, int by, bool down)
+{
+    if (!inBank && box == partyBox()) return "The party can't be sorted.";
+    if (auto e = check({inBank, std::max(0, box), 0}, nullptr); !e.empty()) return e;
+    if (auto e = partyLock({inBank, 0, 0}); !e.empty()) return e;
+    struct Key { std::string text; long number; std::unique_ptr<PKX> pk; }; std::vector<Key> v; std::vector<Place> places;
+    static const Stat o[] = {Stat::HP, Stat::ATK, Stat::DEF, Stat::SPATK, Stat::SPDEF, Stat::SPD};
+    const int first = box < 0 ? 0 : box, last = box < 0 ? (inBank ? bank.boxes() : view->boxes) - 1 : box;
+    for (int b = first; b <= last; b++) for (int i = 0; i < 30; i++)
+    {
+        const Place p{inBank, b, i}; if (!check(p, nullptr).empty()) continue;
+        places.push_back(p); auto k = get(p); if (!k) continue;
+        Key q{"", 0, nullptr}; const Mon m = describe(*k);
+        if (by == 0) q.number = m.species * 100 + m.form; else if (by == 1) q.text = m.speciesName; else if (by == 2) q.number = m.level; else if (by == 3) q.text = m.nickname;
+        else if (by == 4) q.text = m.types[0]; else if (by == 5) q.text = m.nature; else if (by == 6) q.number = !m.shiny; else if (by == 7) for (int x : m.ivs) q.number += x;
+        else if (by <= 13) q.number = m.ivs[by - 8]; else if (by <= 19) q.number = stat(*k, o[by - 14]); else if (by == 20) q.text = m.ot; else if (by == 21) q.number = m.tid; else if (by == 22) q.number = k->currentFriendship(); else q.number = m.ball;
+        q.pk = std::move(k); v.push_back(std::move(q));
+    }
+    std::stable_sort(v.begin(), v.end(), [&](const Key& a, const Key& b) { return down ? std::tie(b.text, b.number) < std::tie(a.text, a.number) : std::tie(a.text, a.number) < std::tie(b.text, b.number); });
+    for (size_t i = 0; i < places.size(); i++) { if (i < v.size()) put(places[i], v[i].pk.get()); else if (get(places[i])) put(places[i], nullptr); }
+    return "";
+}
+
+// ---- tools
+bool Session::sixDigits() const { const auto g = view->core()->generation(); return g >= Generation::SEVEN; }
+void Session::setMine(PKX& p)
+{
+    auto& s = sav(); const bool shiny = p.shiny();
+    if (p.generation() != Generation::ONE) p.version(version());
+    p.language(language()); p.TID(s.TID()); p.SID(s.SID()); setTrainerName(p, s.otName()); if (p.generation() != Generation::ONE) p.otGender(s.gender());
+    setShiny(p, shiny);
+}
+void Session::setTrainer(const std::string& n, unsigned tid, unsigned sid)
+{
+    auto& s = sav(); if (!n.empty()) s.otName(n);
+    if (sixDigits()) { const u64 all = std::min<u64>(u64(sid) * 1000000 + tid, 0xFFFFFFFF); s.TID(u16(all)); s.SID(u16(all >> 16)); } else { s.TID(u16(tid)); s.SID(u16(sid)); }
+    view->trainer = s.otName(); view->tid = s.displayTID(); changed = true;
+}
+std::string Session::giveTMs(int& n)
+{
+    n = 0; bool any = false;
+    for (auto& p : pouches()) if (p.id == Sav::Pouch::TM)
+    {
+        any = true; for (auto& [id, name] : addable(p)) { if (name.starts_with("HM")) continue; if (auto e = addItem(p, id); !e.empty()) return n ? "" : e; n++; }
+    }
+    return any ? "" : "This game doesn't keep TMs in its bag.";
+}
+std::string Session::livingDex(int& n)
+{
+    n = 0; if (kind == "pb7") return partyLock({false, 0, 0});
+    std::set<int> have; std::vector<Place> room; for (int b = 0; b < view->boxes; b++) for (int i = 0; i < 30; i++) { const Place p{false, b, i}; if (!check(p, nullptr).empty()) continue; if (auto k = get(p)) have.insert(int(k->species())); else room.push_back(p); }
+    std::vector<Species> need; for (auto sp : species()) if (sp != Species::None && !have.count(int(sp))) need.push_back(sp);
+    std::sort(need.begin(), need.end(), [](auto a, auto b) { return int(a) < int(b); });
+    if (need.empty()) return "Your boxes already have one of everything.";
+    if (need.size() > room.size()) return "That needs " + std::to_string(need.size()) + " empty slots, and your boxes have " + std::to_string(room.size()) + ".";
+    for (auto sp : need) { auto p = create(sp); p->move(0, Move::Tackle); healPP(*p); finish(*p); put(room[n++], p.get()); }
+    return "";
+}
+int Session::fillDex()
+{
+    int n = 0; for (auto sp : species()) if (sp != Species::None) { auto p = create(sp); sav().dex(*p); n++; }
+    changed = true; view->dexSeen = sav().dexSeen(); view->dexCaught = sav().dexCaught(); return n;
+}
+std::string Session::importFiles(int& added, int& skipped)
+{
+    added = skipped = 0; const std::string dir = platform::dataFolder() + "inject/"; std::vector<std::string> files;
+    if (DIR* d = opendir(dir.c_str())) { while (dirent* e = readdir(d)) if (e->d_name[0] != '.') files.push_back(e->d_name); closedir(d); }
+    std::sort(files.begin(), files.end()); if (files.empty()) return "There are no files in the inject folder.";
+    if (!bank.usable()) return bank.error;
+    int at = 0;
+    for (auto& f : files)
+    {
+        std::string k = f.substr(f.find_last_of('.') + 1); for (auto& c : k) c = tolower((unsigned char)c);
+        std::vector<uint8_t> d; std::unique_ptr<PKX> p; if (readFile(dir + f, d) && d.size() <= 0x178) p = Bank::make(k, d.data(), d.size());
+        if (p && p->isEncrypted()) p->decrypt();
+        if (!p || int(p->species()) == 0 || int(p->species()) > 1025) { skipped++; continue; }
+        while (at < bank.boxes() * 30 && bank.get(at / 30, at % 30)) at++;
+        if (at >= bank.boxes() * 30) return "The bank is full. " + std::to_string(added) + " were added.";
+        bank.put(at / 30, at % 30, p.get()); added++;
+    }
+    return "";
+}
+int Session::batch(bool inBank, int box, const std::function<void(PKX&)>& f)
+{
+    int n = 0; const int first = box < 0 ? 0 : box, last = box < 0 ? (inBank ? bank.boxes() : view->boxes) - 1 : box;
+    for (int b = first; b <= last; b++) for (int i = 0; i < 30; i++)
+    {
+        const Place p{inBank, b, i}; auto k = get(p); if (!k || !sameGame(*k) || k->egg()) continue;
+        f(*k); if (edit(p, *k).empty()) n++;
+    }
+    return n;
 }

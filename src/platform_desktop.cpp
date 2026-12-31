@@ -8,7 +8,7 @@
 #include <fstream>
 #include <iterator>
 namespace fs = std::filesystem;
-bool platform::init(std::string&) { std::error_code e; fs::create_directories("data/backups", e); fs::create_directories("data/dumps", e); return true; }
+bool platform::init(std::string&) { std::error_code e; fs::create_directories("data/backups", e); fs::create_directories("data/dumps", e); fs::create_directories("data/banks", e); fs::create_directories("data/inject", e); fs::create_directories("data/music", e); return true; }
 bool platform::network() { return true; }
 std::vector<uint32_t> platform::broadcasts() { return {htonl(INADDR_LOOPBACK), htonl(INADDR_BROADCAST)}; }
 void platform::holdHome(bool) {}
