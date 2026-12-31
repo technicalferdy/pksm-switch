@@ -14,7 +14,7 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.8.1)
+## What works (0.8.2)
 
 - Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
 - Each game's HOME Menu icon, or your own picture from `/switch/pksm/icons`, named after the save, such as `Black 2.png`
@@ -123,7 +123,7 @@ PKSM-NX is free software under the GPLv3, see [LICENSE](LICENSE). PKSM-Core adds
 
 Pokémon images are not in this repository. The build downloads them, and they end up inside the `pksm.nro` you build:
 
-- Large pictures from [PokeAPI](https://github.com/PokeAPI/sprites)
-- Box sprites and balls from PKHeX. Its shiny sprites come from [pokesprite](https://github.com/msikma/pokesprite) (MIT) by msikma and contributors, and its Legends: Arceus sprites from the [National Pokédex Icon Dex](https://www.deviantart.com/pikafan2000/art/National-Pokedex-Version-Delta-Icon-Dex-824897934) by pikafan2000 and contributors
+- The 3D pictures in the boxes and on the details panel are from Pokémon HOME, collected by [PokeAPI](https://github.com/PokeAPI/sprites) and contributors. `tools/forms.txt` matches them to each form
+- Poké Balls, eggs, and sprites for the few forms with no 3D picture, from PKHeX. Its shiny sprites come from [pokesprite](https://github.com/msikma/pokesprite) (MIT) by msikma and contributors, and its Legends: Arceus sprites from the [National Pokédex Icon Dex](https://www.deviantart.com/pikafan2000/art/National-Pokedex-Version-Delta-Icon-Dex-824897934) by pikafan2000 and contributors
 
 The Pokémon themselves, their names and their pictures belong to Nintendo, Creatures Inc., GAME FREAK inc. and The Pokémon Company.

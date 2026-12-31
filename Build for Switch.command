@@ -44,7 +44,7 @@ fi
 "$PAC" -Q 2>/dev/null | grep -iE '^(devkita64|libnx |switch-sdl2 )'
 # Clear locked leftovers from an earlier build. Only the compiler's own .d and .o files in build/.
 for f in build/*.d build/*.o; do [ -e "$f" ] && [ ! -w "$f" ] && rm -f "$f"; done
-./tools/get_art.sh || echo "The artwork did not download, so Pokemon will show as lettered discs for now."
+./tools/get_art.sh || echo "The new artwork did not download, so this build keeps the old pictures, or lettered discs if there are none. Run this again to retry."
 [ romfs/art.pak -nt pksm.nro ] && rm -f pksm.nro # so new artwork gets packed in
 mkdir -p romfs/i18n && for l in fre ger ita jpn spa; do cp -R "core/strings/$l" romfs/i18n/; done # names in other languages
 # The name and version shown in the Homebrew Menu. The version comes from the app itself.
