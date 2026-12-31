@@ -1,0 +1,37 @@
+#!/bin/bash
+# Compiles PKHeX ahead of time for the Switch with mono-nx (github.com/exelix11/mono-nx). Runs on GitHub: see .github/workflows/pkhex.yml.
+# Usage: build.sh <folder to work in>. Leaves pkhex-test.nro there.
+set -eo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); W=$(mkdir -p "$1" && cd "$1" && pwd); cd "$W"
+PKHEX=${PKHEX:-26.12.02}; MONO=285b277
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DEVKITPRO=/opt/devkitpro
+git clone -q https://github.com/exelix11/mono-nx.git mono-nx && git -C mono-nx checkout -q $MONO
+curl -sfL "$(curl -sf https://api.github.com/repos/exelix11/mono-nx/releases | python3 -c 'import json,sys; print([a["browser_download_url"] for r in json.load(sys.stdin) for a in r["assets"] if "sdk" in a["name"].lower()][0])')" -o sdk.zip
+(cd mono-nx && python3 -m zipfile -e ../sdk.zip . && chmod -R u+x dotnet_runtime/artifacts/bin/mono/linux.x64.Debug); rm sdk.zip
+cd mono-nx && export MONO_NX_ROOT=$PWD/dotnet_runtime ICU_NX_INSTALL_DIR=$PWD/icu/libnx && cd ..
+
+mkdir -p app && cp -R "$HERE/managed" app/ && git clone -q --depth 1 -b "$PKHEX" https://github.com/kwsch/PKHeX.git app/PKHeX
+sed -i 's/net10\.0/net9.0/' app/PKHeX/PKHeX.Core/PKHeX.Core.csproj # the Switch runtime is .NET 9
+echo "== Building PKHeX $PKHEX"
+dotnet build -c Release app/managed/program.csproj -v q 2>&1 | grep -E "error|Warn|Error|Elapsed" | sort -u | head -60; test -f app/managed/bin/Release/net9.0/program.dll
+echo "== The same test on this computer"
+dotnet app/managed/bin/Release/net9.0/program.dll | tee pc-result.txt
+
+cd mono-nx/native/aot; rm -rf output managed/bin
+R=$MONO_NX_ROOT; X=$R/src/mono/System.Private.CoreLib/src/ILLink
+echo "== Trimming"
+dotnet "$R/artifacts/bin/Mono.Linker/Debug/net9.0/illink.dll" -x "$X/ILLink.Descriptors.xml" -x "$X/ILLink.LinkAttributes.xml" --feature System.Resources.UseSystemResourceKeys true \
+  -d "$R/artifacts/bin/mono/libnx.arm64.Debug/" -d "$R/artifacts/bin/runtime/net9.0-libnx-Debug-arm64/" --trim-mode link -a "$W/app/managed/bin/Release/net9.0/program.dll" 2>&1 | tail -20
+ls -la output
+echo "== Compiling for the Switch"
+export PATH=$PATH:$DEVKITPRO/devkitA64/bin
+for f in output/*.dll; do
+  "$R/artifacts/bin/mono/linux.x64.Debug/cross/linux-x64/libnx-arm64/mono-aot-cross" --path=output/ --aot=full,static,direct-icalls,direct-pinvoke,tool-prefix=aarch64-none-elf- "$f" >> mono_aot.log 2>&1 || { tail -30 mono_aot.log; exit 1; }
+done
+grep -c "" mono_aot.log; grep -E "^(Compiled|Code:)" mono_aot.log | tail -40
+cp output/*.dll romfs/; cp "$ICU_NX_INSTALL_DIR/share/icu/77.1/icudt77l.dat" romfs/
+sed -i 's/^;force_full_application/force_full_application/' romfs/aot_config.ini
+grep "Linking symbol:" mono_aot.log | sed "s/.*Linking symbol: '\([^']*\)'.*/STATIC_MONO_SYM(\1);/" > source/mono_symbols.h; cat source/mono_symbols.h
+cp "$HERE/source/pk.c" source/
+make -j"$(nproc)" TARGET=pkhex-test APP_TITLE="PKHeX test" APP_AUTHOR="PKSM-NX" APP_VERSION=1 2>&1 | tail -40
+cp pkhex-test.nro "$W/"; ls -l "$W/pkhex-test.nro"

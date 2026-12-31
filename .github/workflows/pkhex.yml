@@ -1,0 +1,32 @@
+# The PKHeX test app: PKHeX compiled for the Switch itself, with no computer needed. Not part of PKSM-NX yet.
+name: PKHeX test
+on:
+  push:
+    branches: [main]
+    paths: ['pkhex-app/**', '.github/workflows/pkhex.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:20260219 # the one the runtime was built with
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get .NET
+        run: |
+          curl -sfL https://dot.net/v1/dotnet-install.sh -o /tmp/i.sh
+          bash /tmp/i.sh --channel 10.0 --install-dir /opt/dotnet > /dev/null
+          bash /tmp/i.sh --channel 9.0 --runtime dotnet --install-dir /opt/dotnet > /dev/null
+          echo /opt/dotnet >> "$GITHUB_PATH"; echo DOTNET_ROOT=/opt/dotnet >> "$GITHUB_ENV"
+      - name: Build
+        run: ./pkhex-app/build.sh /work 2>&1 | tee /tmp/log.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pkhex-test
+          path: |
+            /work/pkhex-test.nro
+            /work/pc-result.txt
+            /tmp/log.txt
