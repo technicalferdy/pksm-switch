@@ -1,0 +1,22 @@
+# Built files
+/build*/
+/pksm
+/pksm.elf
+/pksm.nacp
+/pksm.nro
+*-log.txt
+# Artwork belongs to Nintendo and its partners: downloaded by tools/get_art.sh, never committed
+/romfs/art.pak
+/romfs/art.pak.part
+/art-download/
+# Copied from core/ by the build
+/romfs/i18n/
+/romfs/personal/
+# Personal save files
+/saves/
+*.sav
+*.bin
+.DS_Store
+__pycache__/
+/_to_delete/
+*.zip
