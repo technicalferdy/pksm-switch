@@ -12,6 +12,11 @@ void pk_save(const unsigned char* data, int size)
     FILE* f = fopen("sdmc:/switch/pksm/pkhex-test-" KIND ".txt", "wb"); if (!f) return;
     fwrite(data, 1, size, f); fclose(f);
 }
+void pk_missing(const char* name)
+{
+    FILE* f = fopen("sdmc:/switch/pksm/pkhex-missing.txt", "ab"); if (!f) return;
+    fprintf(f, "%s\n", name); fclose(f);
+}
 const char* pk_kind(void) { return KIND; }
 void pk_wait(void)
 {
