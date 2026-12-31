@@ -1,11 +1,20 @@
 #ifndef __SWITCH__
 #include "platform.hpp"
+#include "bank.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 namespace fs = std::filesystem;
-bool platform::init(std::string&) { return true; }
+bool platform::init(std::string&) { std::error_code e; fs::create_directories("data/backups", e); fs::create_directories("data/dumps", e); return true; }
+void platform::holdHome(bool) {}
+std::string platform::dataFolder() { return "data/"; }
+bool platform::askText(const std::string&, std::string&, int, bool) { return false; }
+bool platform::writeSave(const SaveEntry& s, const std::vector<uint8_t>& d, std::string& error)
+{
+    if (writeFile(s.path, d)) return true;
+    error = "The file could not be written."; return false;
+}
 void platform::exit() {}
 std::string platform::resources() { return "romfs/"; }
 uint32_t platform::buttons() { return 0; }

@@ -5,9 +5,43 @@
 #include "utils/i18n.hpp"
 #include <cstring>
 
+static constexpr auto LANG = pksm::Language::ENG;
+Mon describe(const pksm::PKX& p)
+{
+    Mon m;
+    m.empty       = false;
+    m.species     = int(p.species());
+    m.form        = p.alternativeForm();
+    m.level       = p.level();
+    m.gender      = p.gender() == pksm::Gender::Male ? 0 : p.gender() == pksm::Gender::Female ? 1 : 2;
+    m.speciesName = p.species().localize(LANG);
+    m.nickname    = p.nickname();
+    m.ot          = p.otName();
+    m.nature      = p.nature().localize(LANG);
+    const int v   = int(u8(p.version())); // games from Sun and Moon on show six digits. The core misses some of the newer ones
+    const bool six = (v >= 30 && v <= 33) || (v >= 42 && v <= 45) || v >= 47;
+    m.tid         = six ? (u32(p.SID()) << 16 | p.TID()) % 1000000 : p.TID();
+    m.shiny       = p.shiny();
+    m.egg         = p.egg();
+    m.ball        = int(p.ball());
+    m.types.push_back(p.type1().localize(LANG));
+    if (p.type2() != p.type1()) m.types.push_back(p.type2().localize(LANG));
+    using enum pksm::Stat;
+    m.ivs = {p.iv(HP), p.iv(ATK), p.iv(DEF), p.iv(SPATK), p.iv(SPDEF), p.iv(SPD)};
+    return m;
+}
+std::vector<uint8_t> SaveView::exportFile()
+{
+    auto* s = core();
+    s->finishEditing();
+    std::vector<uint8_t> out = header;
+    out.insert(out.end(), s->rawData().get(), s->rawData().get() + s->getLength());
+    s->beginEditing();
+    return out;
+}
+
 namespace
 {
-    constexpr auto LANG = pksm::Language::ENG;
 
     class CoreSave : public SaveView
     {
@@ -36,29 +70,11 @@ namespace
         }
         Mon mon(int b, int s) const override
         {
-            Mon m;
-            if (b * 30 + s >= sav->maxSlot()) return m;
+            if (b * 30 + s >= sav->maxSlot()) return {};
             auto p = sav->pkm(u8(b), u8(s));
-            if (!p || p->species() == pksm::Species::None) return m;
-            m.empty       = false;
-            m.species     = int(p->species());
-            m.form        = p->alternativeForm();
-            m.level       = p->level();
-            m.gender      = p->gender() == pksm::Gender::Male ? 0 : p->gender() == pksm::Gender::Female ? 1 : 2;
-            m.speciesName = p->species().localize(LANG);
-            m.nickname    = p->nickname();
-            m.ot          = p->otName();
-            m.nature      = p->nature().localize(LANG);
-            m.tid         = p->versionTID();
-            m.shiny       = p->shiny();
-            m.egg         = p->egg();
-            m.ball        = int(p->ball());
-            m.types.push_back(p->type1().localize(LANG));
-            if (p->type2() != p->type1()) m.types.push_back(p->type2().localize(LANG));
-            using enum pksm::Stat;
-            m.ivs = {p->iv(HP), p->iv(ATK), p->iv(DEF), p->iv(SPATK), p->iv(SPDEF), p->iv(SPD)};
-            return m;
+            return !p || p->species() == pksm::Species::None ? Mon{} : describe(*p);
         }
+        pksm::Sav* core() override { return sav.get(); }
     };
 
     class BdspSave : public SaveView
@@ -110,7 +126,8 @@ std::unique_ptr<SaveView> SaveView::open(const std::vector<uint8_t>& f, std::str
         if (auto s = pksm::Sav::getSave(copy, size))
         {
             if (s->generation() == pksm::Generation::THREE && !s->checksumsValid()) { error = "This save's checksum is wrong, so it may be damaged."; return nullptr; }
-            return std::make_unique<CoreSave>(std::move(s));
+            auto v = std::make_unique<CoreSave>(std::move(s)); v->header.assign(f.begin(), f.begin() + start);
+            return v;
         }
         error = "PKSM doesn't recognise this save, or it is damaged.";
     }

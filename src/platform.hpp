@@ -12,15 +12,23 @@ struct SaveEntry
     std::string path;        // desktop: file to open; Switch: file name inside the save
     bool locked = false;     // it exists, but the console would not open it just now
 };
+struct BackupFile { std::string label, path; };
 
-enum Button : uint32_t { BtnA = 1, BtnB = 2, BtnX = 4, BtnY = 8, BtnL = 16, BtnR = 32, BtnPlus = 64, BtnUp = 128, BtnDown = 256, BtnLeft = 512, BtnRight = 1024 };
+enum Button : uint32_t { BtnA = 1, BtnB = 2, BtnX = 4, BtnY = 8, BtnL = 16, BtnR = 32, BtnPlus = 64, BtnUp = 128, BtnDown = 256, BtnLeft = 512, BtnRight = 1024, BtnZL = 2048, BtnZR = 4096 };
 
 namespace platform
 {
     bool init(std::string& error);
     void exit();
-    std::string resources(); // folder holding fonts, i18n and personal
+    std::string resources();  // folder holding fonts, artwork, i18n and personal
+    std::string dataFolder(); // PKSM's own folder: the bank, backups and dumps
     std::vector<SaveEntry> listSaves();
-    bool readSave(const SaveEntry&, std::vector<uint8_t>& out, std::string& error); // read-only
+    bool readSave(const SaveEntry&, std::vector<uint8_t>& out, std::string& error); // opens the save read-only
+    bool writeSave(const SaveEntry&, const std::vector<uint8_t>& data, std::string& error); // only Session calls this, after its checks
+    bool backup(const SaveEntry&, const std::vector<uint8_t>& data, std::string& where);
+    std::vector<BackupFile> backups(const SaveEntry&); // newest first
+    void holdHome(bool on); // keeps the HOME button from interrupting a save
     uint32_t buttons(); // pressed since last call; Switch only, the desktop uses the keyboard
+    // The console's own keyboard. False when cancelled. The desktop version is handled in main.cpp.
+    bool askText(const std::string& title, std::string& text, int maxLength, bool numbers);
 }

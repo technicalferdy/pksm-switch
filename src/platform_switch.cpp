@@ -2,6 +2,7 @@
 #include "platform.hpp"
 #include <cstdio>
 #include <dirent.h>
+#include <sys/stat.h>
 #include <switch.h>
 namespace
 {
@@ -40,11 +41,11 @@ namespace
         {0x01004B3023412000, "FireRed (French)", "FireRed_f.sav"}, {0x010087C02342E000, "LeafGreen (French)", "LeafGreen_f.sav"},
         {0x01006FA0233F8000, "FireRed (Japanese)", "FireRed_j.sav"}, {0x0100F1E0233FA000, "LeafGreen (Japanese)", "LeafGreen_j.sav"}};
 
-    // Always the read-only mount: this version cannot change a save.
-    bool mount(u64 app, AccountUid uid, Result& rc)
+    // Read-only unless a checked save is being written.
+    bool mount(u64 app, AccountUid uid, Result& rc, bool write = false)
     {
         FsFileSystem fs;
-        if (R_FAILED(rc = fsOpen_SaveDataReadOnly(&fs, app, uid))) return false;
+        if (R_FAILED(rc = write ? fsOpen_SaveData(&fs, app, uid) : fsOpen_SaveDataReadOnly(&fs, app, uid))) return false;
         return fsdevMountDevice("save", fs) != -1;
     }
 }
@@ -53,12 +54,40 @@ bool platform::init(std::string& error)
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
     padRepeaterInitialize(&repeat, 20, 5);
+    for (const char* d : {"sdmc:/switch", "sdmc:/switch/pksm", "sdmc:/switch/pksm/backups", "sdmc:/switch/pksm/dumps"}) mkdir(d, 0777);
     if (R_FAILED(romfsInit())) { error = "Could not open the app's own files."; return false; }
     account = R_SUCCEEDED(accountInitialize(AccountServiceType_System)) || R_SUCCEEDED(accountInitialize(AccountServiceType_Application));
     return true;
 }
 void platform::exit() { if (account) accountExit(); romfsExit(); }
 std::string platform::resources() { return "romfs:/"; }
+void platform::holdHome(bool on) { if (on) appletBeginBlockingHomeButton(0); else appletEndBlockingHomeButton(); }
+std::string platform::dataFolder() { return "sdmc:/switch/pksm/"; }
+bool platform::askText(const std::string& title, std::string& text, int maxLength, bool numbers)
+{
+    SwkbdConfig k; if (R_FAILED(swkbdCreate(&k, 0))) return false;
+    swkbdConfigMakePresetDefault(&k);
+    if (numbers) swkbdConfigSetType(&k, SwkbdType_NumPad);
+    swkbdConfigSetHeaderText(&k, title.c_str()); swkbdConfigSetInitialText(&k, text.c_str()); swkbdConfigSetStringLenMax(&k, maxLength);
+    char out[256] = {}; const Result rc = swkbdShow(&k, out, sizeof out); swkbdClose(&k);
+    if (R_FAILED(rc)) return false;
+    text = out; return true;
+}
+bool platform::writeSave(const SaveEntry& s, const std::vector<uint8_t>& d, std::string& error)
+{
+    AccountUid uid; uid.uid[0] = s.uid[0]; uid.uid[1] = s.uid[1]; Result rc = 0;
+    if (!mount(s.app, uid, rc, true)) { error = "The console would not open the save for writing. Is the game still running?"; return false; }
+    bool ok = false; const std::string file = findFile(s.path);
+    if (FILE* f = file.empty() ? nullptr : fopen(file.c_str(), "r+b")) // same size, so it is overwritten in place
+    {
+        ok = fwrite(d.data(), 1, d.size(), f) == d.size(); ok = fclose(f) == 0 && ok;
+    }
+    // Nothing is kept by the console until this commit. Without it the old save stays.
+    if (ok && R_FAILED(rc = fsdevCommitDevice("save"))) ok = false;
+    fsdevUnmountDevice("save");
+    if (!ok) error = "The console refused the new save.";
+    return ok;
+}
 uint32_t platform::buttons()
 {
     padUpdate(&pad);
@@ -68,7 +97,7 @@ uint32_t platform::buttons()
     uint32_t r = 0;
     auto map = [&](u64 from, uint32_t to) { if (k & from) r |= to; };
     map(HidNpadButton_A, BtnA); map(HidNpadButton_B, BtnB); map(HidNpadButton_X, BtnX); map(HidNpadButton_Y, BtnY);
-    map(HidNpadButton_L, BtnL); map(HidNpadButton_R, BtnR); map(HidNpadButton_Plus, BtnPlus);
+    map(HidNpadButton_L, BtnL); map(HidNpadButton_R, BtnR); map(HidNpadButton_Plus, BtnPlus); map(HidNpadButton_ZL, BtnZL); map(HidNpadButton_ZR, BtnZR);
     map(HidNpadButton_AnyUp, BtnUp); map(HidNpadButton_AnyDown, BtnDown); map(HidNpadButton_AnyLeft, BtnLeft); map(HidNpadButton_AnyRight, BtnRight);
     return r;
 }
