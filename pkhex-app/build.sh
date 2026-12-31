@@ -40,7 +40,17 @@ for KIND in mixed full; do
   done
   grep "Linking symbol:" mono_aot.log | sed "s/.*Linking symbol: '\([^']*\)'.*/STATIC_MONO_SYM(\1);/" > source/mono_symbols.h
   sed "s/MONO_AOT_MODE_FULL/$MODE/" main.original > source/main.c
-  make -j"$(nproc)" DEFINES="-DKIND='\"$KIND\"'" TARGET=pkhex-test-$KIND APP_TITLE="PKHeX test ($KIND)" APP_AUTHOR="PKSM-NX" APP_VERSION=2 > make.log 2>&1 || { tail -40 make.log; exit 1; }
+  build() { make -j"$(nproc)" DEFINES="-DKIND='\"$KIND\"'" TARGET=pkhex-test-$KIND APP_TITLE="PKHeX test ($KIND)" APP_AUTHOR="PKSM-NX" APP_VERSION=3 > make.log 2>&1; }
+  # The Switch runtime has no OpenSSL. PKHeX only needs it for whole saves and the internet, which PKSM-NX does by itself,
+  # so those functions are filled in with ones that write down that they were called and do nothing.
+  rm -f source/missing.c
+  if ! build; then
+    grep -oE "undefined reference to .[A-Za-z0-9_]+" make.log | sed 's/.* to .//' | sort -u > missing.txt || true
+    [ -s missing.txt ] || { grep -E "error|rror:" make.log | head -20; tail -20 make.log; exit 1; }
+    echo "Filled in: $(wc -l < missing.txt), $(sed 's/_.*//' missing.txt | sort | uniq -c | tr '\n' ' ')"; grep -v "^CryptoNative_" missing.txt || true
+    { echo 'void pk_missing(const char*);'; while read -r n; do echo "long $n(void) { pk_missing(\"$n\"); return 0; }"; done < missing.txt; } > source/missing.c
+    build || { grep -E "rror|undefined" make.log | head -30; tail -10 make.log; exit 1; }
+  fi
   cp pkhex-test-$KIND.nro "$W/"
 done
 ls -l "$W"/*.nro
