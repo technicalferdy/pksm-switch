@@ -286,6 +286,9 @@ namespace
     }
 }
 
+// Legends: Arceus keeps its ribbons in the same places.
+std::pair<size_t, size_t> ribbonOffset9(pksm::Ribbon rib) { return OFFSET_OF(rib); }
+
 namespace pksm
 {
     static constexpr u8 hyperTrainLookup[6] = {0, 1, 2, 5, 3, 4}; // the games order it HP, Atk, Def, SpA, SpD, Spe

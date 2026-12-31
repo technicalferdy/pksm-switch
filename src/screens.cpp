@@ -2,12 +2,13 @@
 #include "app.hpp"
 #include "pkx/PB7.hpp"
 #include "pkx/PK3.hpp"
+#include "pkx/PK8.hpp"
 #include "pkx/PK9.hpp"
+#include "utils/DateTime.hpp"
 #include <cstring>
 #include <ctime>
 
 using namespace pksm;
-static constexpr auto LANG = Language::ENG;
 static std::string num(int64_t v) { return std::to_string(v); }
 
 // ---- list
@@ -74,13 +75,19 @@ void App::pressSlot()
     {
         const Place to = here(), from = *held;
         if (from == to) { held.reset(); return; }
+        if (!to.bank && s.wouldConvert(from, to))
+        {
+            choose("This one is from " + s.gameName(from) + ". Convert it?", {{0, "Cancel"}, {1, copying ? "Convert and put the copy here" : "Convert it for good"}}, 0, [this, from, to](int i) {
+                if (!i) return; const std::string e = copying ? s.copy(from, to, true) : s.move(from, to, true); if (e.empty()) { held.reset(); say("Converted. Moves, items and abilities this game doesn't have were left behind."); } show(e); });
+            return;
+        }
         const std::string e = blocked().empty() ? copying ? s.copy(from, to) : s.move(from, to) : blocked();
         if (e.empty()) held.reset(); // when refused, it stays in hand so another slot can be tried
         show(e); return;
     }
     if (mons[side][slot].empty) { create(); return; }
     if (editing) { edit(); return; }
-    if (auto e = blocked(); !e.empty()) { message = e; return; }
+    if (auto e = side && !s.editable() ? s.locked() + (s.old() ? " Use Copy instead." : "") : ""; !e.empty()) { message = e; return; }
     held = here(); copying = false;
 }
 void App::startCopy()
@@ -95,24 +102,110 @@ void App::actions()
     const Mon m = mons[side][slot]; const Place at = here(); std::vector<std::pair<int, std::string>> o;
     if (m.empty) o.push_back({10, "New Pokémon"});
     if (!m.empty) { o.push_back({1, "Copy"}); o.push_back({2, "Release"}); o.push_back({7, "Check legality"}); o.push_back({9, "Make legal"}); o.push_back({3, "Save to a file on the SD card"}); }
-    o.push_back({8, "Check this whole box"});
-    o.push_back({4, "Go to a box"}); o.push_back({5, "Swap this bank box with this game box"}); o.push_back({6, "Release everything in this box"});
+    o.push_back({11, "Pick up several"}); o.push_back({12, "Box tools"});
     choose(m.empty ? "Empty slot" : m.egg ? "Egg" : m.nickname, o, 0, [this, at, m](int i) {
-        if (i == 4)
-        {
-            std::vector<std::pair<int, std::string>> v; for (int k = 0; k < boxes(side); k++) v.push_back({k, side ? s.view->boxName(k) : "Bank " + num(k + 1)});
-            choose("Go to a box", v, box[side], [this](int k) { box[side] = k; loadBoxes(); }); return;
-        }
-        if (auto e = i == 5 && !s.editable() ? "This save can only be viewed for now." : blocked(); !e.empty()) { message = e; return; }
+        if (i == 11) { startGroup(); return; }
+        if (i == 12) { boxTools(); return; }
+        if (auto e = blocked(); !e.empty()) { message = e; return; }
         if (i == 7) if (auto p = s.get(at)) checkOne(*p);
         if (i == 10) create();
         if (i == 9) { edit(); if (screen == Editor) makeLegal(); }
-        if (i == 8) checkBox();
         if (i == 1) startCopy();
         if (i == 2) sure("Release " + (m.egg ? std::string("this egg") : m.nickname) + "?", "Release", [this, at] { show(s.release(at)); });
         if (i == 3) { std::string w; auto e = s.dump(at, w); message = e.empty() ? "Saved as " + w + " in PKSM's folder." : e; }
+    });
+}
+static std::string languageName(int i) { static const char* n[] = {"None", "Japanese", "English", "French", "Italian", "German", "None", "Spanish", "Korean", "Chinese, simplified", "Chinese, traditional"}; return i >= 0 && i < 11 ? n[i] : "Other"; }
+void App::boxTools()
+{
+    const bool party = side && box[1] == s.partyBox(); std::vector<std::pair<int, std::string>> o = {{4, "Go to a box"}, {1, "Filter"}, {2, "Sort"}, {8, "Check this whole box"}};
+    if (!side && s.bank.usable()) o.push_back({3, "Name this bank box"});
+    if (!party) { o.push_back({5, "Swap this bank box with this game box"}); o.push_back({6, "Release everything in this box"}); }
+    o.push_back({7, "Banks"});
+    choose("Box tools", o, 4, [this](int i) {
+        if (i == 4) { std::vector<std::pair<int, std::string>> v; for (int k = 0; k < boxes(side); k++) v.push_back({k, boxName(side, k)}); choose("Go to a box", v, box[side], [this](int k) { box[side] = k; loadBoxes(); }); }
+        if (i == 1) filterMenu();
+        if (i == 7) banks();
+        if (i == 8) checkBox();
+        if (i == 3) ask("Name for this box", s.bank.boxName(box[0]), 20, false, [this](std::string t) { s.bank.boxName(box[0], t); });
+        if (i == 2) sortMenu();
+        if (i != 5 && i != 6) return;
+        if (auto e = side || i == 5 ? s.locked() : ""; !e.empty()) { message = e; return; }
         if (i == 5) show(s.swapBoxes(box[0], box[1]));
-        if (i == 6) sure("Release everything in " + (at.bank ? "Bank " + num(at.box + 1) : s.view->boxName(at.box)) + "?", "Release them all", [this, at] { show(s.clearBox(at.bank, at.box)); });
+        if (i == 6) sure("Release everything in " + boxName(side, box[side]) + "?", "Release them all", [this] { show(s.clearBox(side == 0, box[side])); });
+    });
+}
+void App::sortMenu()
+{
+    std::vector<std::pair<int, std::string>> v; auto& n = Session::sortNames(); for (size_t i = 0; i < n.size(); i++) v.push_back({int(i), n[i]});
+    choose("Sort by", v, 0, [this](int by) {
+        choose("Sort by " + Session::sortNames()[by], {{0, "This box, lowest or A first"}, {1, "This box, highest or Z first"}, {2, side ? "Every game box, lowest or A first" : "The whole bank, lowest or A first"}, {3, side ? "Every game box, highest or Z first" : "The whole bank, highest or Z first"}}, 0, [this, by](int k) {
+            work("Sorting.", [this, by, k] { show(s.sort(side == 0, k < 2 ? box[side] : -1, by, k % 2)); }); }); });
+}
+void App::startGroup()
+{
+    if (!corner) { if (side && box[1] == s.partyBox()) { message = "Party Pokémon have to be moved one at a time."; return; } corner = here(); copying = false; return; }
+    if (side && !s.editable() && !copying) { message = s.locked(); corner.reset(); return; }
+    group.clear(); groupX = std::min(corner->slot % 6, slot % 6); groupY = std::min(corner->slot / 6, slot / 6);
+    for (int i = 0; i < 30; i++) if (inBlock(side, i)) group.push_back({side == 0, box[side], i});
+    bool any = false; for (auto& p : group) any |= bool(s.get(p)); if (!any) group.clear();
+    slot = groupY * 6 + groupX; corner.reset();
+}
+void App::dropGroup()
+{
+    std::vector<Place> from, to;
+    for (auto& p : group)
+    {
+        const int c = slot % 6 + p.slot % 6 - groupX, r = slot / 6 + p.slot / 6 - groupY;
+        if (c > 5 || r > 4) { if (s.get(p)) { say("They don't fit there."); return; } continue; }
+        from.push_back(p); to.push_back({side == 0, box[side], r * 6 + c});
+    }
+    if (!to.empty() && to[0] == from[0] && !copying) { group.clear(); return; }
+    for (size_t i = 0; i < from.size(); i++) if (s.wouldConvert(from[i], to[i])) { message = "Some of these are from another game. Move those one at a time, so you can choose whether to convert them."; return; }
+    const std::string e = s.moveGroup(from, to, copying); if (e.empty()) group.clear(); show(e);
+}
+void App::banks()
+{
+    std::vector<std::pair<int, std::string>> o; auto names = Session::bankNames(); int now = -1;
+    if (std::find(names.begin(), names.end(), s.bankName) == names.end()) names.push_back(s.bankName);
+    for (size_t i = 0; i < names.size(); i++) { o.push_back({int(i), names[i] + (names[i] == s.bankName ? "  (open)" : "")}); if (names[i] == s.bankName) now = i; }
+    o.push_back({1000, "New bank"}); o.push_back({1001, "Rename this bank"}); o.push_back({1002, "Change its number of boxes (" + num(s.bank.boxes()) + ")"}); o.push_back({1003, "Delete a bank"});
+    auto fine = [](std::string t) { std::string v; for (char c : t) if (!strchr("/\\:*?\"<>|.", c)) v += c; while (!v.empty() && v.back() == ' ') v.pop_back(); return v; };
+    choose("Banks", o, now, [=, this](int i) {
+        if (i < 1000) { if (names[i] == s.bankName) return; auto e = s.openBank(names[i]); box[0] = 0; saveSettings(); show(e); }
+        if (i == 1000) ask("Name for the new bank", "", 24, false, [=, this](std::string t) { t = fine(t); if (t.empty()) return; if (std::find(names.begin(), names.end(), t) != names.end()) { message = "There's already a bank with that name."; return; } auto e = s.openBank(t); if (e.empty()) { box[0] = 0; s.bank.changed = true; saveSettings(); say("It's written the next time you save."); } show(e); });
+        if (i == 1001) ask("New name for this bank", s.bankName, 24, false, [=, this](std::string t) { t = fine(t); if (t.empty() || t == s.bankName) return; auto e = s.renameBank(t); saveSettings(); show(e); });
+        if (i == 1002) askNumber("How many boxes?", s.bank.boxes(), Bank::MOST, [this](int64_t n) { show(s.bank.resize(int(n))); });
+        if (i == 1003) { std::vector<std::pair<int, std::string>> v; for (size_t k = 0; k < names.size(); k++) if (names[k] != s.bankName) v.push_back({int(k), names[k]}); if (v.empty()) { message = "The only bank is the open one."; return; } choose("Delete a bank", v, 0, [=, this](int k) { sure("Delete " + names[k] + " and everything in it?", "Delete it", [=, this] { show(s.deleteBank(names[k])); }); }); }
+    });
+}
+void App::filterMenu()
+{
+    std::vector<std::pair<int, std::string>> o; for (size_t i = 0; i < filters.size(); i++) o.push_back({int(i), "Remove: " + std::string(filters[i].invert ? "not " : "") + filters[i].name});
+    if (filters.empty()) { addFilter(); return; }
+    o.push_back({100, "Add another"}); o.push_back({101, "Clear them all"});
+    choose("Filter", o, 100, [this](int i) { if (i == 100) { addFilter(); return; } if (i == 101) filters.clear(); else filters.erase(filters.begin() + i); loadBoxes(); });
+}
+void App::addFilter()
+{
+    if (!s.view->core()) { message = s.locked(); return; }
+    auto add = [this](std::string n, std::function<bool(const PKX&)> f) { choose(n, {{0, "Show these"}, {1, "Hide these"}}, 0, [=, this](int i) { filters.push_back({n, f, i == 1}); loadBoxes(); }); };
+    auto pick = [this](const std::string& title, std::vector<std::pair<int, std::string>> v, std::function<void(int, std::string)> f) { std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second < b.second; }); choose(title, v, 0, [v, f](int i) { for (auto& [k, n] : v) if (k == i) { f(i, n); return; } }); };
+    choose("Show only", {{0, "Species"}, {1, "Type"}, {2, "Move"}, {3, "Ability"}, {4, "Nature"}, {5, "Held item"}, {6, "Ball"}, {7, "Shiny"}, {8, "Gender"}, {9, "Level or higher"}, {10, "Perfect IVs, or more"}, {11, "Caught by this save's trainer"}, {12, "Eggs"}}, 0, [=, this](int i) {
+        auto& sv = s.sav(); std::vector<std::pair<int, std::string>> v;
+        if (i == 0) { for (auto x : s.species()) if (int(x)) v.push_back({int(x), x.localize(LANG)}); pick("Species", v, [add](int k, std::string n) { add(n, [k](const PKX& p) { return int(p.species()) == k; }); }); }
+        if (i == 1) { for (int t = 0; t < 18; t++) v.push_back({t, Type(u8(t)).localize(LANG)}); pick("Type", v, [add](int k, std::string n) { add(n + " type", [k](const PKX& p) { return int(p.type1()) == k || int(p.type2()) == k; }); }); }
+        if (i == 2) { for (auto x : sv.availableMoves()) if (int(x)) v.push_back({int(x), x.localize(LANG)}); pick("Move", v, [add](int k, std::string n) { add("Knows " + n, [k](const PKX& p) { for (u8 m = 0; m < 4; m++) if (int(p.move(m)) == k) return true; return false; }); }); }
+        if (i == 3) { for (auto x : sv.availableAbilities()) if (int(x)) v.push_back({int(x), x.localize(LANG)}); pick("Ability", v, [add](int k, std::string n) { add(n, [k](const PKX& p) { return int(p.ability()) == k; }); }); }
+        if (i == 4) { for (int t = 0; t < 25; t++) v.push_back({t, Nature(u8(t)).localize(LANG)}); pick("Nature", v, [add](int k, std::string n) { add(n + " nature", [k](const PKX& p) { return int(p.nature()) == k; }); }); }
+        if (i == 5) add("Holding an item", [](const PKX& p) { return p.heldItem() != 0; });
+        if (i == 6) { for (auto x : sv.availableBalls()) if (int(x)) v.push_back({int(x), x.localize(LANG)}); pick("Ball", v, [add](int k, std::string n) { add(n, [k](const PKX& p) { return int(p.ball()) == k; }); }); }
+        if (i == 7) add("Shiny", [](const PKX& p) { return p.shiny(); });
+        if (i == 8) choose("Gender", {{0, "Male"}, {1, "Female"}, {2, "None"}}, 0, [add](int k) { add(k == 0 ? "Male" : k == 1 ? "Female" : "No gender", [k](const PKX& p) { return int(u8(p.gender())) == k; }); });
+        if (i == 9) askNumber("Level", 50, 100, [add](int64_t n) { add("Level " + num(n) + " or higher", [n](const PKX& p) { return p.level() >= n; }); });
+        if (i == 10) askNumber("How many perfect IVs, or more?", 3, 6, [add](int64_t n) { add(num(n) + " perfect IVs or more", [n](const PKX& p) { int c = 0; for (int x : describe(p).ivs) c += x == 31; return c >= n; }); });
+        if (i == 11) { const int t = sv.TID(), d = sv.SID(); const std::string n = sv.otName(); add("Caught by " + n, [=](const PKX& p) { return p.TID() == t && p.SID() == d && p.otName() == n; }); }
+        if (i == 12) add("Eggs", [](const PKX& p) { return p.egg(); });
     });
 }
 void App::edit()
@@ -121,13 +214,14 @@ void App::edit()
     if (mons[side][slot].empty) { create(); return; }
     if (auto e = blocked(); !e.empty()) { message = e; return; }
     pk = s.get(here()); if (!pk) return;
-    if (!s.editable() || !s.sameGame(*pk)) { message = "This Pokémon is from a different game. Open a save from that game to edit it."; pk.reset(); return; }
+    if (!s.editable()) { message = s.locked(); pk.reset(); return; }
+    if (!s.sameGame(*pk)) { message = "This Pokémon is from a different game. Open a save from that game to edit it."; pk.reset(); return; }
     pkAt = here(); pkChanged = pkNew = false; tab = row = 0; screen = Editor;
 }
 void App::create()
 {
     const Place at = here(); if (auto e = s.canCreate(at); !e.empty()) { message = e; return; }
-    std::vector<std::pair<int, std::string>> o; for (auto x : s.sav().availableSpecies()) if (x != Species::None) o.push_back({int(x), x.localize(LANG)});
+    std::vector<std::pair<int, std::string>> o; for (auto x : s.species()) if (x != Species::None) o.push_back({int(x), x.localize(LANG)});
     std::sort(o.begin(), o.end(), [](auto& a, auto& b) { return a.second < b.second; });
     choose("New Pokémon", o, 0, [this, at](int i) {
         pk = s.create(Species(u16(i))); pkAt = at; pkChanged = pkNew = true; tab = row = 0; screen = Editor;
@@ -146,34 +240,34 @@ void App::pressRows(const std::vector<Row>& v, uint32_t b)
 }
 void App::drawRows(const std::vector<Row>& v, Rect a)
 {
-    const float h = std::min(50.f, a.h / v.size()); row = std::clamp<int>(row, 0, v.size() - 1);
-    for (int i = 0; i < int(v.size()); i++)
+    const int n = v.size(), fit = std::min(n, std::max(1, int(a.h / 34))); row = std::clamp(row, 0, n - 1); const float h = std::min(50.f, a.h / fit); const int top = std::clamp(row - fit / 2, 0, n - fit);
+    for (int i = top; i < top + fit; i++)
     {
-        const Rect r{a.x, a.y + i * h, a.w, h - 2};
+        const Rect r{a.x, a.y + (i - top) * h, a.w, h - 2};
         if (i == row) g.round(r, 8, hex(0x8fecfb)); else if (i % 2 == 0) g.round(r, 8, hex(0xffffff, 26));
         const Col c = i == row ? BLACK : WHITE; const float y = r.y + r.h / 2;
-        hit(r, [this, i] { row = i; auto v = screen == Settings ? settingRows() : rows(); if (v[i].open) v[i].open(); });
+        hit(r, [this, i] { row = i; auto v = screenRows(); if (v[i].open) v[i].open(); });
         g.text(v[i].name, r.x + 18, y, 18, c, Left, false, 250);
         g.text(v[i].value, r.x + r.w - (v[i].nudge ? 62 : 20), y, 18, c, Right, true, r.w - 390);
         if (v[i].nudge) for (int k = 0; k < 2; k++)
         {
             const float s0 = std::min(32.f, r.h - 4); Rect q{k ? r.x + r.w - 46 : r.x + 282, y - s0 / 2, 36, s0}; g.round(q, 7, GOLD); g.text(k ? "+" : "−", q.x + 18, y, 20, BLACK, Center, true);
-            hit({q.x - 6, r.y, 48, r.h}, [this, i, k] { row = i; auto v = screen == Settings ? settingRows() : rows(); if (v[i].nudge) v[i].nudge(k ? 1 : -1); });
+            hit({q.x - 6, r.y, 48, r.h}, [this, i, k] { row = i; auto v = screenRows(); if (v[i].nudge) v[i].nudge(k ? 1 : -1); });
         }
     }
 }
 
 // ---- editor
-std::vector<App::Row> App::rows() { auto v = tab == 0 ? mainRows() : tab == 1 ? statRows() : tab == 2 ? moveRows() : miscRows(); return v; }
+std::vector<App::Row> App::rows() { return tab == 0 ? mainRows() : tab == 1 ? statRows() : tab == 2 ? moveRows() : tab == 3 ? miscRows() : metRows(); }
 #define DID(...) [=, this] { __VA_ARGS__; pkChanged = true; }
 std::vector<App::Row> App::mainRows()
 {
     auto* p = pk.get(); std::vector<Row> v; auto& sv = s.sav(); const bool g3 = p->generation() == Generation::THREE;
     auto byName = [](auto& a, auto& b) { return a.second < b.second; };
     v.push_back({"Species", p->species().localize(LANG), {}, [=, this, &sv] {
-        std::vector<std::pair<int, std::string>> o; for (auto x : sv.availableSpecies()) if (x != Species::None) o.push_back({int(x), x.localize(LANG)});
-        std::sort(o.begin(), o.end(), byName); choose("Species", o, int(p->species()), [=, this](int i) { if (i != int(p->species())) { Session::setSpecies(*p, Species(u16(i))); pkChanged = true; } }); }});
-    if (const int n = sv.formCount(p->species()); n > 1 && !g3) v.push_back({"Form", num(p->alternativeForm() + 1) + " of " + num(n), [=, this](int d) { p->alternativeForm(u16((p->alternativeForm() + d + n) % n)); p->setAbility(p->abilityNumber() >> 1); pkChanged = true; }, {}});
+        std::vector<std::pair<int, std::string>> o; for (auto x : s.species()) if (x != Species::None) o.push_back({int(x), x.localize(LANG)});
+        std::sort(o.begin(), o.end(), byName); choose("Species", o, int(p->species()), [=, this](int i) { if (i != int(p->species())) { Session::setSpecies(*p, Species(u16(i))); s.firstForm(*p); pkChanged = true; } }); }});
+    if (const int n = s.forms(p->species()); n > 1 && !g3) v.push_back({"Form", num(p->alternativeForm() + 1) + " of " + num(n), [=, this](int d) { int f = p->alternativeForm(); for (int k = 0; k < n; k++) { f = (f + d + n) % n; if (s.exists(p->species(), f)) break; } p->alternativeForm(u16(f)); p->setAbility(p->abilityNumber() >> 1); pkChanged = true; }, {}});
     v.push_back({"Nickname", p->nickname(), {}, [=, this] { ask("Nickname. Leave empty for the species name", p->nickname(), g3 ? 10 : 12, false, [=, this](std::string t) {
         const bool own = !t.empty(); if (!own) { t = p->species().localize(p->language()); if (g3) for (auto& c : t) c = toupper((unsigned char)c); }
         Session::setNickname(*p, t); p->nicknamed(own); pkChanged = true; }); }});
@@ -208,7 +302,11 @@ std::vector<App::Row> App::statRows()
         v.push_back({std::string(STAT[i]) + " IV", num(p->iv(t)), [=](int d) { set((p->iv(t) + d + 32) % 32); }, [=, this] { askNumber(std::string(STAT[i]) + " IV", p->iv(t), 31, [=](int64_t n) { set(n); }); }});
     }
     v.push_back({"All IVs to 31", "", {}, DID(for (auto t : STATS) p->iv(t, 31))});
-    if (k == "pa8") return v; // Legends: Arceus uses effort levels, which the core doesn't read
+    if (k == "pa8") // Legends: Arceus uses effort levels from 0 to 10 instead of EVs
+    {
+        for (int i = 0; i < 6; i++) { const int at = 0xA4 + int(u8(STATS[i])); v.push_back({std::string(STAT[i]) + " effort level", num(p->rawData()[at]), [=, this](int d) { auto x = p->rawData(); x[at] = u8(std::clamp(x[at] + d, 0, 10)); pkChanged = true; }, {}}); }
+        return v;
+    }
     const bool aw = k == "pb7"; const int top = aw ? 200 : k == "pk3" ? 255 : 252; const std::string word = aw ? " Awakening" : " EV";
     auto value = [=](Stat t) { return aw ? int(static_cast<PB7*>(p)->awakened(t)) : int(p->ev(t)); };
     for (int i = 0; i < 6; i++)
@@ -252,16 +350,76 @@ std::vector<App::Row> App::miscRows()
     auto set = [=, this](u32 a, u32 b) { const bool sh = p->shiny(); if (six) { const u64 n = std::min<u64>(u64(b) * 1000000 + a, 0xFFFFFFFF); p->TID(u16(n)); p->SID(u16(n >> 16)); } else { p->TID(u16(a)); p->SID(u16(b)); } Session::setShiny(*p, sh); pkChanged = true; };
     v.push_back({"Trainer ID", num(id), {}, [=, this] { askNumber("Trainer ID", id, six ? 999999 : 65535, [=](int64_t n) { set(n, sid); }); }});
     v.push_back({"Secret ID", num(sid), {}, [=, this] { askNumber("Secret ID", sid, six ? 4293 : 65535, [=](int64_t n) { set(id, n); }); }});
+    v.push_back({"Make it this save's own", "", {}, [this] { s.setMine(*pk); pkChanged = true; say("It now has this save's trainer."); }});
     v.push_back({"Friendship", num(p->currentFriendship()), [=, this](int d) { p->currentFriendship(u8(std::clamp(p->currentFriendship() + d * 5, 0, 255))); pkChanged = true; }, [=, this] { askNumber("Friendship", p->currentFriendship(), 255, [=, this](int64_t n) { p->currentFriendship(u8(n)); pkChanged = true; }); }});
+    if (!g3 || true) v.push_back({"Language", languageName(int(u8(p->language()))), {}, [=, this] {
+        std::vector<std::pair<int, std::string>> o; for (int i = 1; i < 11; i++) if (i != 6 && (!g3 || i < 8)) o.push_back({i, languageName(i)});
+        choose("Language", o, int(u8(p->language())), [=, this](int i) { p->language(Language(u8(i))); if (!p->nicknamed()) Session::defaultName(*p, p->species()); pkChanged = true; }); }});
+    return v;
+}
+// ---- where, when and the rest
+static std::string dateText(const Date& d) { if (!d.year() || !d.month()) return "Not set"; static const char* m[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}; return num(d.day()) + " " + m[(d.month() - 1) % 12] + " " + num(d.year()); }
+std::vector<App::Row> App::metRows()
+{
+    auto* p = pk.get(); std::vector<Row> v; const auto g = p->generation(); const std::string k = Bank::kind(*p);
+    auto date = [this](const std::string& name, Date now, std::function<void(Date)> set) { return Row{name, dateText(now), {}, [=, this] {
+        char b[16]; snprintf(b, sizeof b, "%04u%02u%02u", unsigned(now.year()), unsigned(now.month()), unsigned(now.day()));
+        ask(name + ", as year, month, day: 20261231", now.year() && now.month() ? b : "", 8, true, [=, this](std::string t) { if (t.size() != 8 || t.find_first_not_of("0123456789") != std::string::npos) return; const int y = std::stoi(t.substr(0, 4)), m = std::stoi(t.substr(4, 2)), d = std::stoi(t.substr(6)); if (y < 2000 || y > 2099 || m < 1 || m > 12 || d < 1 || d > 31) { message = "That isn't a date PKSM can use."; return; } set(Date(u8(d), u8(m), u32(y))); pkChanged = true; }); }}; };
+    const auto all = Session::places(*p);
+    auto place = [&all, this](const std::string& name, u16 now, std::function<void(u16)> set) { std::string t = now ? "Place " + num(now) : "None"; for (auto& [i, n] : all) if (i == now) t = n; return Row{name, t, {}, [=, this] { auto o = Session::places(*pk); std::stable_sort(o.begin(), o.end(), [](auto& a, auto& b) { return a.second < b.second; }); o.insert(o.begin(), {0, "None"}); choose(name, o, now, [=, this](int i) { set(u16(i)); pkChanged = true; }); }}; };
+    v.push_back(place("Met at", p->metLocation(), [p](u16 x) { p->metLocation(x); }));
+    if (g > Generation::THREE) v.push_back(date("Met on", p->metDate(), [p](Date d) { p->metDate(d); }));
     v.push_back({"Level met", num(p->metLevel()), [=, this](int d) { p->metLevel(u8(std::clamp(p->metLevel() + d, 0, 100))); pkChanged = true; }, [=, this] { askNumber("Level met", p->metLevel(), 100, [=, this](int64_t n) { p->metLevel(u8(n)); pkChanged = true; }); }});
+    v.push_back({"Origin game", i18n::game(LANG, p->version()), {}, [=, this] { std::vector<std::pair<int, std::string>> o; for (int i = 1; i <= 52; i++) if (auto n = i18n::game(LANG, GameVersion(u8(i))); !n.empty() && n != "?" && i != 6 && i != 9) o.push_back({i, n}); choose("Origin game", o, int(u8(p->version())), [=, this](int i) { p->version(GameVersion(u8(i))); pkChanged = true; }); }});
+    if (g > Generation::THREE) { v.push_back(place("Egg from", p->eggLocation(), [p](u16 x) { p->eggLocation(x); })); v.push_back(date("Egg on", p->eggDate(), [p](Date d) { p->eggDate(d); })); }
+    v.push_back({"Is an egg", p->egg() ? "Yes" : "No", [=, this](int) { p->egg(!p->egg()); pkChanged = true; }, {}});
+    if (k != "pk9" && k != "pa9" && k != "pa8" && k != "pb7") v.push_back({"Pokérus", p->pkrs() ? p->pkrsDays() ? "Infected" : "Cured" : "No", [=, this](int) { if (!p->pkrs()) p->pkrs(0x14); else if (p->pkrsDays()) p->pkrsDays(0); else p->pkrs(0); pkChanged = true; }, {}});
+    if (g <= Generation::SEVEN && g > Generation::TWO) v.push_back({"Hidden Power", p->hpType().localize(LANG), {}, [=, this] { std::vector<std::pair<int, std::string>> o; for (int i = 1; i < 17; i++) o.push_back({i - 1, Type(u8(i)).localize(LANG)}); choose("Hidden Power. This changes its IVs a little", o, 0, [=, this](int i) { p->hpType(Type(u8(i + 1))); pkChanged = true; }); }});
+    if (k == "pk8")
+    {
+        auto* q = static_cast<PK8*>(p);
+        v.push_back({"Fullness", num(q->fullness()), [=, this](int d) { q->fullness(u8(std::clamp(q->fullness() + d * 5, 0, 255))); pkChanged = true; }, [=, this] { askNumber("Fullness", q->fullness(), 255, [=, this](int64_t n) { q->fullness(u8(n)); pkChanged = true; }); }});
+        v.push_back({"Enjoyment", num(q->enjoyment()), [=, this](int d) { q->enjoyment(u8(std::clamp(q->enjoyment() + d * 5, 0, 255))); pkChanged = true; }, [=, this] { askNumber("Enjoyment", q->enjoyment(), 255, [=, this](int64_t n) { q->enjoyment(u8(n)); pkChanged = true; }); }});
+    }
     if (Bank::kind(*p) == "pk9")
     {
         auto* q = static_cast<PK9*>(p); const u8 now = q->teraTypeOverride() == 19 ? q->teraTypeOriginal() : q->teraTypeOverride();
         auto name = [](u8 t) { return t == 99 ? std::string("Stellar") : Type(t).localize(LANG); };
         v.push_back({"Tera type", name(now), {}, [=, this] { std::vector<std::pair<int, std::string>> o; for (int i = 0; i < 18; i++) o.push_back({i, name(u8(i))}); o.push_back({99, "Stellar"}); choose("Tera type", o, now, [=, this](int i) { q->teraTypeOverride(u8(i)); pkChanged = true; }); }});
     }
+    if (g > Generation::TWO && k != "pb7") v.push_back({"Ribbons and marks", "", {}, [this] { ribbons(); }});
+    v.push_back({"Raw data", "For experts", {}, [this] { hexAt = 0; screen = Hex; }});
     return v;
 }
+void App::ribbons()
+{
+    // Only the ones this kind of Pokémon can hold: setting any other does nothing.
+    std::vector<std::pair<int, std::string>> o; auto t = pk->clone(); auto& names = i18n::rawRibbons(LANG); int have = 0;
+    for (size_t i = 0; i < names.size(); i++) { const Ribbon x = Ribbon(u32(i)); if (names[i].empty()) continue; const bool on = pk->ribbon(x); t->ribbon(x, !on); if (t->ribbon(x) == on) continue; t->ribbon(x, on); have += on; o.push_back({int(i), (on ? "✓ " : "") + names[i]}); }
+    if (o.empty()) { message = "PKSM can't change this Pokémon's ribbons."; return; }
+    choose("Ribbons and marks (" + num(have) + ")", o, o[0].first, [this](int i) { const Ribbon x = Ribbon(u32(i)); pk->ribbon(x, !pk->ribbon(x)); pkChanged = true; ribbons(); if (list) for (size_t k = 0; k < list->all.size(); k++) if (list->all[k].first == i) list->at = k; });
+}
+void App::pressHex(uint32_t b)
+{
+    const int n = pk->rawData().size(); int d = (b & BtnRight ? 1 : 0) - (b & BtnLeft ? 1 : 0) + 16 * ((b & BtnDown ? 1 : 0) - (b & BtnUp ? 1 : 0)) + 256 * ((b & BtnR ? 1 : 0) - (b & BtnL ? 1 : 0));
+    hexAt = std::clamp(hexAt + d, 0, n - 1); auto x = pk->rawData();
+    if (b & (BtnZL | BtnZR)) { x[hexAt] += b & BtnZR ? 1 : -1; pkChanged = true; }
+    if (b & BtnA) { char t[4]; snprintf(t, sizeof t, "%02X", x[hexAt]); ask("New value, 00 to FF", t, 2, false, [this](std::string t) { if (t.empty() || t.size() > 2 || t.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) return; pk->rawData()[hexAt] = u8(std::stoi(t, nullptr, 16)); pkChanged = true; }); }
+    if (b & BtnB) { screen = Editor; if (pkChanged && (int(pk->species()) < 1 || int(pk->species()) > 1025)) message = "It has no valid species now. Choose Throw them away when you leave, or fix it."; }
+}
+void App::drawHex()
+{
+    g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO); auto d = pk->rawData(); const int n = d.size(), page = hexAt / 256;
+    g.text("Raw data", 32, 34, 28, WHITE, Left, true); tag(describe(*pk).nickname, MAROON); g.round({100, 84, 1080, 552}, 10, INDIGO); char t[64];
+    snprintf(t, sizeof t, "Byte 0x%03X = %u. Wrong values here can spoil the Pokémon.", unsigned(hexAt), unsigned(d[hexAt])); g.text(t, 124, 108, 17, PALE);
+    for (int i = page * 256; i < std::min(n, page * 256 + 256); i++)
+    {
+        const int r = i % 256 / 16, c = i % 16; if (c == 0) { snprintf(t, sizeof t, "%03X", unsigned(i)); g.text(t, 124, 146 + r * 30, 16, PALE); }
+        Rect q{190.f + c * 60, 132.f + r * 30, 54, 28}; if (i == hexAt) g.round(q, 6, hex(0x8fecfb)); snprintf(t, sizeof t, "%02X", d[i]); g.text(t, q.x + 27, q.y + 14, 17, i == hexAt ? BLACK : d[i] ? WHITE : hex(0x8893d8), Center, i == hexAt); hit(q, [this, i] { if (hexAt == i) press(BtnA); else hexAt = i; });
+    }
+    hints({{"A", "Change"}, {"LR", "Page"}, {"B", "Back"}}, true);
+}
+
 void App::keep()
 {
     if (!pkChanged) { say("Nothing has been changed."); return; }
@@ -280,7 +438,7 @@ void App::leaveEditor()
 void App::drawEditor()
 {
     g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-    g.text("Editor", 32, 34, 28, WHITE, Left, true); tag(pkNew ? "New Pokémon" : pkChanged ? "Changed" : pkAt.bank ? "Bank " + num(pkAt.box + 1) : s.view->boxName(pkAt.box), MAROON);
+    g.text("Editor", 32, 34, 28, WHITE, Left, true); tag(pkNew ? "New Pokémon" : pkChanged ? "Changed" : boxName(pkAt.bank ? 0 : 1, pkAt.box), MAROON);
     const Mon m = describe(*pk);
     g.round({32, 88, 336, 548}, 10, INDIGO); g.round({48, 104, 304, 208}, 8, hex(0xa9e2a3)); token(m, 200, 208, 150, true); g.image("ball" + num(m.ball), {56, 110, 36, 36});
     g.text(m.nickname, 52, 338, 23, WHITE, Left, true, 230); g.text("Lv. " + num(m.level), 348, 338, 19, WHITE, Right);
@@ -292,8 +450,8 @@ void App::drawEditor()
         g.text(STAT[i], 52, y, 17, PALE); g.text(num(n), 186, y, 18, WHITE, Right, true); g.round({200, y - 6, 148, 12}, 6, NAVY); g.round({200, y - 6, std::clamp(n * 148 / 500.f, 12.f, 148.f), 12}, 6, n > 250 ? hex(0x76c266) : n > 120 ? GOLD : hex(0xf08040));
     }
     pill({48, 592, 146, 38}, "Check", false, [this] { checkOne(*pk); }); pill({206, 592, 146, 38}, "Make legal", false, [this] { makeLegal(); });
-    const char* t[] = {"Main", "Stats", "Moves", "Other"};
-    for (int i = 0; i < 4; i++) { Rect r{388.f + i * 166, 88, 158, 46}; g.round(r, 8, i == tab ? hex(0x8fecfb) : INDIGO); g.text(t[i], r.x + 79, 111, 19, i == tab ? BLACK : WHITE, Center, true); hit(r, [this, i] { tab = i; row = 0; }); }
+    const char* t[] = {"Main", "Stats", "Moves", "Trainer", "Met"};
+    for (int i = 0; i < 5; i++) { Rect r{388.f + i * 133, 88, 126, 46}; g.round(r, 8, i == tab ? hex(0x8fecfb) : INDIGO); g.text(t[i], r.x + 63, 111, 19, i == tab ? BLACK : WHITE, Center, true); hit(r, [this, i] { tab = i; row = 0; }); }
     pill({1064, 88, 184, 46}, "Keep changes", true, [this] { keep(); }, pkChanged);
     g.round({388, 146, 860, 490}, 10, INDIGO); drawRows(rows(), {398, 154, 840, 476});
     hints({{"A", "Change"}, {"LR", "Tab"}, {"Y", "Check legality"}, {"X", "Keep changes"}, {"B", "Back"}}, true);
@@ -350,7 +508,6 @@ void App::drawBag()
 std::vector<App::Row> App::settingRows()
 {
     std::vector<Row> v; auto b = platform::backups(saves[pick]);
-    if (s.editable()) { const int64_t top = s.sav().generation() == Generation::THREE ? 999999 : 9999999; v.push_back({"Money", num(s.view->money), {}, [this, top] { askNumber("Money", s.view->money, top, [this](int64_t n) { s.sav().money(u32(n)); s.view->money = u32(n); s.changed = true; }); }}); }
     v.push_back({"Restore a backup", num(b.size()) + (b.size() == 1 ? " backup" : " backups"), {}, [this, b] {
         if (b.empty()) { message = "There are no backups of this save yet. PKSM makes one each time you save."; return; }
         std::vector<std::pair<int, std::string>> o; for (size_t i = 0; i < b.size(); i++) o.push_back({int(i), b[i].label});
@@ -360,24 +517,42 @@ std::vector<App::Row> App::settingRows()
                 message = e.empty() ? "Restored and checked. The save it replaced was backed up too." : e; }); }); }); }});
     v.push_back({"Legality checker's address", checker.empty() ? "Find it automatically" : checker, {}, [this] {
         ask("The address shown in the checker's window. Leave empty to find it automatically", checker, 15, false, [this](std::string t) {
-            checker = t; const std::string f = platform::dataFolder() + "checker.txt"; if (!writeFile(f, {t.begin(), t.end()})) message = "That could not be saved to the SD card."; }); }});
+            checker = t; saveSettings(); }); }});
+    static const std::vector<std::pair<int, std::string>> langs = {{1, "Japanese"}, {2, "English"}, {3, "French"}, {4, "Italian"}, {5, "German"}, {7, "Spanish"}};
+    std::string now = "English"; for (auto& [k, n] : langs) if (k == int(u8(LANG))) now = n;
+    v.push_back({"Names shown in", now, {}, [this] { choose("Names of Pokémon, moves and items", langs, int(u8(LANG)), [this](int i) { setLanguage(Language(u8(i))); saveSettings(); loadBoxes(); }); }});
+    v.push_back({"Music", !music ? "Off" : platform::songs() ? num(platform::songs()) + (platform::songs() == 1 ? " song" : " songs") : "Add .mp3 files to the music folder", [this](int) { music = !music; platform::playMusic(music); saveSettings(); }, {}});
     v.push_back({"PKSM's folder", platform::dataFolder(), {}, {}});
-    v.push_back({"Version", "0.7, unofficial", {}, [this] { message = "An unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
+    v.push_back({"Version", "0.8, unofficial", {}, [this] { message = "An unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
 void App::drawSettings()
 {
     g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
     g.text("Settings", 32, 34, 28, WHITE, Left, true); tag(s.view->game, MAROON);
-    g.round({140, 100, 1000, 290}, 10, INDIGO); drawRows(settingRows(), {152, 112, 976, 266});
+    g.round({140, 100, 1000, 340}, 10, INDIGO); drawRows(settingRows(), {152, 112, 976, 316});
     hints({{"A", "Choose"}, {"B", "Back"}}, true);
 }
 
 // ---- legality
-void App::loadChecker()
+void App::setLanguage(Language l) { if (l != Language::ENG) i18n::init(l); LANG = l; }
+void App::loadSettings()
 {
-    std::vector<uint8_t> d; if (!readFile(platform::dataFolder() + "checker.txt", d)) return;
-    for (uint8_t c : d) if (checker.size() < 15 && (isdigit(c) || c == '.')) checker += char(c);
+    std::vector<uint8_t> d; if (!readFile(platform::dataFolder() + "settings.txt", d)) return;
+    std::stringstream in(std::string(d.begin(), d.end())); std::string l;
+    while (std::getline(in, l))
+    {
+        const auto e = l.find('='); if (e == std::string::npos) continue; const std::string k = l.substr(0, e), v = l.substr(e + 1);
+        if (k == "checker") { for (char c : v) if (checker.size() < 15 && (isdigit((unsigned char)c) || c == '.')) checker += c; }
+        if (k == "bank" && !v.empty() && v.find('/') == std::string::npos) s.bankName = v;
+        if (k == "music") music = v != "off";
+        if (k == "names" && v.size() == 1 && strchr("1234577", v[0])) setLanguage(Language(u8(v[0] - '0')));
+    }
+}
+void App::saveSettings()
+{
+    const std::string t = "checker=" + checker + "\nbank=" + s.bankName + "\nmusic=" + (music ? "on" : "off") + "\nnames=" + num(int(u8(LANG))) + "\n";
+    if (!writeFile(platform::dataFolder() + "settings.txt", {t.begin(), t.end()})) message = "Your settings could not be saved to the SD card.";
 }
 void App::checkOne(const PKX& p)
 {
@@ -456,4 +631,62 @@ void App::drawReport()
     g.text(n > 13 ? "Lines " + num(r.at + 1) + " to " + num(std::min(n, r.at + 13)) + " of " + num(n) : "By PKHeX's rules, on your computer", 172, 606, 16, PALE);
     if (r.go) pill({820, 578, 288, 48}, r.yes, true, [this] { press(BtnA); });
     std::vector<std::pair<std::string, std::string>> h; if (r.go) h.push_back({"A", r.yes}); if (n > 13) h.push_back({"LR", "Scroll"}); h.push_back({"B", r.status == 3 ? "Keep it as it was" : "Close"}); hints(h, true);
+}
+
+// ---- tools
+std::vector<App::Row> App::toolRows()
+{
+    std::vector<Row> v; auto& sv = s.sav(); const int64_t top = sv.generation() == Generation::THREE ? 999999 : 9999999; const bool six = s.sixDigits(); const u32 all = u32(sv.SID()) << 16 | sv.TID(), id = six ? all % 1000000 : sv.TID(), sid = six ? all / 1000000 : sv.SID();
+    v.push_back({"Money", num(s.view->money), {}, [this, top] { askNumber("Money", s.view->money, top, [this](int64_t n) { s.sav().money(u32(n)); s.view->money = u32(n); s.changed = true; }); }});
+    v.push_back({"Trainer name", sv.otName(), {}, [=, this] { ask("Trainer name", s.sav().otName(), s.sav().generation() == Generation::THREE ? 7 : 12, false, [=, this](std::string t) { if (!t.empty()) s.setTrainer(t, id, sid); }); }});
+    v.push_back({"Trainer ID", num(id), {}, [=, this] { askNumber("Trainer ID", id, six ? 999999 : 65535, [=, this](int64_t n) { s.setTrainer("", unsigned(n), sid); }); }});
+    v.push_back({"Secret ID", num(sid), {}, [=, this] { askNumber("Secret ID", sid, six ? 4293 : 65535, [=, this](int64_t n) { s.setTrainer("", id, unsigned(n)); }); }});
+    v.push_back({"Get every TM", "", {}, [this] { int n = 0; const auto e = s.giveTMs(n); lines.clear(); message = !e.empty() ? e : n ? num(n) + " added to your bag." : "You already have them all."; }});
+    v.push_back({"Get one of every Pokémon", "Fills empty slots", {}, [this] { sure("Fill your empty slots with every Pokémon you don't have? They won't be legal as they are.", "Fill them", [this] { work("Making them.", [this] { int n = 0; const auto e = s.livingDex(n); loadBoxes(); message = e.empty() ? num(n) + " added to your boxes." : e; }); }); }});
+    v.push_back({"Complete the Pokédex", num(s.view->dexCaught) + " caught", {}, [this] { sure("Mark every Pokémon as caught?", "Complete it", [this] { work("Filling in the Pokédex.", [this] { const int n = s.fillDex(); message = num(n) + " marked as caught."; }); }); }});
+    v.push_back({"Change many at once", "", {}, [this] { batchMenu(); }});
+    v.push_back({"Add Pokémon from files", "From the inject folder", {}, [this] { int n = 0, bad = 0; const auto e = s.importFiles(n, bad); loadBoxes(); message = !e.empty() ? e : num(n) + " added to your bank." + (bad ? " " + num(bad) + " files weren't Pokémon PKSM knows." : ""); }});
+    return v;
+}
+void App::batchMenu()
+{
+    choose("Change which ones?", {{0, "This game box: " + s.gameBoxName(std::min(box[1], s.view->boxes - 1))}, {1, "Every box in the game"}, {2, "This bank box: " + s.bank.boxName(box[0])}, {3, "The whole bank"}}, 0, [this](int w) {
+        choose("Change what?", {{0, "Set their level"}, {1, "All IVs to 31"}, {2, "Make them shiny"}, {3, "Make them not shiny"}, {4, "Make them this save's own"}, {5, "Friendship to 255"}, {6, "Restore PP, with 3 PP Ups"}, {7, "Take their items away"}, {8, "Remove nicknames"}, {9, "Change their ball"}}, 0, [this, w](int k) {
+            auto go = [this, w](std::function<void(PKX&)> f) { sure("Change them all? Only Pokémon in this game's format are changed.", "Change them", [this, w, f] { work("Changing them.", [this, w, f] { const int n = s.batch(w > 1, w == 0 ? std::min(box[1], s.view->boxes - 1) : w == 2 ? box[0] : -1, f); loadBoxes(); message = num(n) + " changed."; }); }); };
+            if (k == 0) askNumber("Level", 100, 100, [go](int64_t n) { go([n](PKX& p) { p.level(u8(std::max<int64_t>(n, p.generation() == Generation::THREE ? 2 : 1))); }); });
+            if (k == 1) go([](PKX& p) { for (auto t : STATS) p.iv(t, 31); });
+            if (k == 2) go([](PKX& p) { Session::setShiny(p, true); });
+            if (k == 3) go([](PKX& p) { Session::setShiny(p, false); });
+            if (k == 4) go([this](PKX& p) { s.setMine(p); });
+            if (k == 5) go([](PKX& p) { p.currentFriendship(255); });
+            if (k == 6) go([](PKX& p) { if (Bank::kind(p) != "pa8") for (u8 i = 0; i < 4; i++) if (p.move(i) != Move::None && Session::maxPP(p, i) > 1) p.PPUp(i, 3); Session::healPP(p); });
+            if (k == 7) go([](PKX& p) { if (p.generation() == Generation::THREE) static_cast<PK3&>(p).heldItem3(0); else p.heldItem(0); });
+            if (k == 8) go([](PKX& p) { if (!p.nicknamed()) return; Session::defaultName(p, p.species()); });
+            if (k == 9) { std::vector<std::pair<int, std::string>> o; for (auto x : s.sav().availableBalls()) if (int(x)) o.push_back({int(x), x.localize(LANG)}); choose("Ball", o, 4, [go](int b) { go([b](PKX& p) { p.ball(Ball(u8(b))); }); }); }
+        }); });
+}
+void App::drawTools()
+{
+    g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
+    g.text("Tools", 32, 34, 28, WHITE, Left, true); tag(s.view->game, MAROON);
+    g.round({140, 100, 1000, 474}, 10, INDIGO); drawRows(toolRows(), {152, 112, 976, 450}); g.text("Nothing is written until you choose Save changes in the menu.", 640, 606, 17, PALE, Center);
+    hints({{"A", "Choose"}, {"B", "Back"}}, true);
+}
+
+// ---- events, from PKHeX's collection on the computer
+void App::openEvents()
+{
+    const std::string kind = Bank::kind(*s.sav().emptyPkm()); auto show = [this] { choose("Event Pokémon", events, events[0].first, [this](int i) { takeEvent(i); }); };
+    if (eventsFor == kind && !events.empty()) { show(); return; }
+    work("Getting the list of events.", [this, kind, show] { std::vector<std::pair<int, std::string>> v; const auto e = legality::events(kind, checker, v); if (!e.empty()) { message = e; return; } if (v.empty()) { message = "PKHeX has no event Pokémon for this game."; return; } events = std::move(v); eventsFor = kind; show(); });
+}
+void App::takeEvent(int i)
+{
+    work("Getting it.", [this, i] {
+        auto& sv = s.sav(); legality::Trainer t{sv.otName(), u32(sv.SID()) << 16 | sv.TID(), u8(u8(sv.gender())), u8(u8(s.language())), u8(u8(s.create(Species(u16(25)))->version()))}; legality::Answer a; std::unique_ptr<PKX> p;
+        const std::string kind = eventsFor, e = legality::event(kind, i, t, checker, a, p); if (!e.empty()) { message = e; return; } if (!p) { message = a.text; return; }
+        // first empty place: the game's boxes, or the bank for Let's Go
+        for (int k = s.hasParty() ? 1 : 0; k >= 0; k--) for (int b = 0; b < (k ? s.view->boxes : s.bank.boxes()); b++) for (int q = 0; q < 30; q++) { const Place at{k == 0, b, q}; if (s.canCreate(at).empty()) { const auto r = s.edit(at, *p); if (!r.empty()) { message = r; return; } side = k; box[k] = b; slot = q; loadBoxes(); message = describe(*p).nickname + " is in " + boxName(k, b) + ". " + a.text; return; } }
+        message = "There's no empty slot for it.";
+    });
 }

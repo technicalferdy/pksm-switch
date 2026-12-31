@@ -5,14 +5,14 @@
 #include "utils/i18n.hpp"
 #include <cstring>
 
-static constexpr auto LANG = pksm::Language::ENG;
+pksm::Language LANG = pksm::Language::ENG;
 Mon describe(const pksm::PKX& p)
 {
     Mon m;
     m.empty       = false;
     m.species     = int(p.species());
     m.form        = p.alternativeForm();
-    m.level       = p.level();
+    m.level       = p.level(); if (p.isParty() && p.partyLevel() == 0) m.level = 1;
     m.gender      = p.gender() == pksm::Gender::Male ? 0 : p.gender() == pksm::Gender::Female ? 1 : 2;
     m.speciesName = p.species().localize(LANG);
     m.nickname    = p.nickname();

@@ -4,6 +4,7 @@
 #include "platform.hpp"
 #include "save_view.hpp"
 #include "sav/Sav.hpp"
+#include <functional>
 
 struct Place { bool bank; int box, slot; bool operator==(const Place&) const = default; };
 
@@ -15,16 +16,47 @@ public:
     bool changed = false; // the game's save has unsaved changes
     bool dirty() const { return changed || bank.changed; }
 
+    std::string bankName = "Main"; // which bank file is open
+    std::string openBank(const std::string& name);
+    static std::vector<std::string> bankNames();
+    static std::string bankFile(const std::string& name) { return platform::dataFolder() + "banks/" + name + ".pknx"; }
+    std::string deleteBank(const std::string& name);
+    std::string renameBank(const std::string& to);
+
     std::string open(const SaveEntry&); // "" when it worked, otherwise why not
     void close();
-    bool editable() const { return view && view->core(); }
+    bool editable() const { return view && view->core() && !old(); }
+    bool old() const { return kind == "pk1" || kind == "pk2"; } // Gen 1 and 2: look and copy out only, because their saves don't come out right yet
+    std::string locked() const { return editable() ? "" : old() ? "Gen 1 and 2 saves can be looked at and copied from, but not changed." : "This save can only be viewed for now. Changing Brilliant Diamond and Shining Pearl saves isn't supported yet."; }
     pksm::Sav& sav() { return *view->core(); }
+
+    // The party counts as one more game box, after the real ones. Let's Go keeps its party inside the boxes, so it has none.
+    bool hasParty() const { return editable() && kind != "pb7"; }
+    int partyBox() const { return hasParty() ? view->boxes : -1; }
+    int gameBoxes() const { return view->boxes + (hasParty() ? 1 : 0); }
+    std::string gameBoxName(int box) const { return box == partyBox() ? "Party" : view->boxName(box); }
 
     std::unique_ptr<pksm::PKX> get(Place) const; // null when empty
     Mon mon(Place) const;
     // These return "" or a reason they were refused. Nothing changes when refused.
-    std::string move(Place from, Place to); // swaps when the target is taken
-    std::string copy(Place from, Place to);
+    std::string move(Place from, Place to, bool convert = false); // swaps when the target is taken
+    std::string copy(Place from, Place to, bool convert = false);
+    std::string moveGroup(const std::vector<Place>& from, const std::vector<Place>& to, bool copies);
+    bool wouldConvert(Place from, Place to) const; // it would have to become another game's format
+    std::string gameName(Place) const;             // the game a Pokémon is from
+    std::unique_ptr<pksm::PKX> convert(const pksm::PKX&, std::string& error);
+    std::string sort(bool bank, int box, int by, bool down); // box -1 sorts them all
+    static const std::vector<std::string>& sortNames();
+
+    // Tools
+    std::string giveTMs(int& added);
+    std::string livingDex(int& made);
+    std::string importFiles(int& added, int& skipped);
+    int fillDex();
+    int batch(bool bank, int box, const std::function<void(pksm::PKX&)>&); // box -1 is every box
+    void setMine(pksm::PKX&); // under this save's trainer
+    void setTrainer(const std::string& name, unsigned tid, unsigned sid);
+    bool sixDigits() const;
     std::string release(Place);
     std::string clearBox(bool bank, int box);
     std::string swapBoxes(int bankBox, int gameBox);
@@ -51,6 +83,13 @@ public:
 
     static void setNickname(pksm::PKX&, const std::string&);
     static void setTrainerName(pksm::PKX&, const std::string&);
+    static int trueLevel(const pksm::PKX&);
+    static std::vector<std::pair<int, std::string>> places(const pksm::PKX&);
+    int forms(pksm::Species) const;
+    bool exists(pksm::Species, int form) const; // in the open game
+    std::vector<pksm::Species> species() const;
+    void firstForm(pksm::PKX&) const; // some regional kinds have no ordinary form in Legends: Arceus
+    static void defaultName(pksm::PKX&, pksm::Species);
     static int maxPP(const pksm::PKX&, int move);
     static void healPP(pksm::PKX&);
     static void fixMoves(pksm::PKX&); // closes gaps between moves
@@ -69,4 +108,5 @@ private:
     SaveEntry entry;
     std::vector<uint8_t> original; // the file as it is on the console
     std::string kind;
+    void partyPut(int slot, const pksm::PKX*);
 };

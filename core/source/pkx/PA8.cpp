@@ -34,6 +34,8 @@
 #include "utils/flagUtil.hpp"
 #include "utils/utils.hpp"
 
+std::pair<size_t, size_t> ribbonOffset9(pksm::Ribbon rib); // in PK9.cpp
+
 namespace pksm
 {
     void PA8::encrypt(void)
@@ -516,12 +518,20 @@ namespace pksm
         return false;
     }
 
-    bool PA8::ribbon(Ribbon) const
+    bool PA8::ribbon(Ribbon rib) const
     {
-        return false;
+        const auto at = ribbonOffset9(rib);
+        return at.first != 0xFFFFFFFF && FlagUtil::getFlag(data, at.first, at.second);
     }
 
-    void PA8::ribbon(Ribbon, bool) {}
+    void PA8::ribbon(Ribbon rib, bool v)
+    {
+        const auto at = ribbonOffset9(rib);
+        if (at.first != 0xFFFFFFFF)
+        {
+            FlagUtil::setFlag(data, at.first, at.second, v);
+        }
+    }
 
     std::string PA8::nickname(void) const
     {
@@ -683,22 +693,22 @@ namespace pksm
 
     u16 PA8::eggLocation(void) const
     {
-        return LittleEndian::convertTo<u16>(data + 0x144);
+        return LittleEndian::convertTo<u16>(data + 0x138);
     }
 
     void PA8::eggLocation(u16 v)
     {
-        LittleEndian::convertFrom<u16>(data + 0x144, v);
+        LittleEndian::convertFrom<u16>(data + 0x138, v);
     }
 
     u16 PA8::metLocation(void) const
     {
-        return LittleEndian::convertTo<u16>(data + 0x146);
+        return LittleEndian::convertTo<u16>(data + 0x13A);
     }
 
     void PA8::metLocation(u16 v)
     {
-        LittleEndian::convertFrom<u16>(data + 0x146, v);
+        LittleEndian::convertFrom<u16>(data + 0x13A, v);
     }
 
     Ball PA8::ball(void) const

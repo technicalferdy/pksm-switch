@@ -9,7 +9,11 @@
 class Bank
 {
 public:
-    static constexpr int BOXES = 40, SLOTS = 30;
+    static constexpr int NEW = 40, MOST = 500, SLOTS = 30;
+    int boxes() const { return int(all.size()) / SLOTS; }
+    std::string boxName(int box) const { return names[box].empty() ? "Bank " + std::to_string(box + 1) : names[box]; }
+    void boxName(int box, const std::string& name) { names[box] = name; changed = true; }
+    std::string resize(int boxes); // refuses to drop a box that has Pokémon in it
     // error is set when a bank file exists but can't be trusted. It is then left alone and the bank stays closed.
     void load(const std::string& file);
     bool save(std::string& error); // writes a new file, checks it, then swaps it in and keeps the old one as .bak
@@ -24,8 +28,9 @@ public:
 private:
     struct Entry { std::string kind; std::vector<uint8_t> data; };
     std::vector<uint8_t> pack() const;
-    static bool unpack(const std::vector<uint8_t>&, std::vector<Entry>&);
-    std::vector<Entry> all = std::vector<Entry>(BOXES * SLOTS);
+    bool unpack(const std::vector<uint8_t>&);
+    std::vector<Entry> all = std::vector<Entry>(NEW * SLOTS);
+    std::vector<std::string> names = std::vector<std::string>(NEW);
     std::string path;
 };
 

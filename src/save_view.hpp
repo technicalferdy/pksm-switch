@@ -1,5 +1,6 @@
 // One read-only view over any supported save, whichever library reads it.
 #pragma once
+#include "enums/Language.hpp"
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -17,6 +18,7 @@ struct Mon
 };
 
 namespace pksm { class PKX; class Sav; }
+extern pksm::Language LANG; // for the names of Pokémon, moves, items and so on
 Mon describe(const pksm::PKX&);
 
 struct SaveView

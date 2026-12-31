@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <sstream>
 #include <sys/socket.h>
 #include <unistd.h>
 #ifndef MSG_NOSIGNAL
@@ -109,5 +110,24 @@ std::string legality::fix(const pksm::PKX& pk, const std::string& address, Answe
     a.status = status; if (status != 1) return "";
     made = Bank::make(Bank::kind(pk), reinterpret_cast<const uint8_t*>(data.data()), data.size());
     if (!made || data.size() != pk.rawData().size() || made->species() != pk.species()) { made.reset(); return "The checker sent back something else, so PKSM ignored it."; }
+    return "";
+}
+
+static std::string eventAsk(std::string kind, uint32_t which, const legality::Trainer& t)
+{
+    kind.resize(4, '\0'); std::string a = "PKEV" + kind; put(a, which); put(a, t.id); put(a, t.gender); put(a, t.language); put(a, t.version); put(a, t.name.size()); return a + t.name;
+}
+std::string legality::events(const std::string& kind, const std::string& address, std::vector<std::pair<int, std::string>>& out)
+{
+    out.clear(); Socket s{-1}; if (auto e = reach(address, s); !e.empty()) return e;
+    uint32_t status; std::string t; if (!sendAll(s.fd, eventAsk(kind, 0xFFFFFFFF, {"", 0, 0, 2, 0})) || !number(s.fd, status) || !text(s.fd, t, 2000000)) return LOST;
+    std::stringstream in(t); std::string l; while (std::getline(in, l)) if (const auto p = l.find('\t'); p != std::string::npos && p < 8 && l.find_first_not_of("0123456789") == p) out.push_back({std::stoi(l), l.substr(p + 1)});
+    return "";
+}
+std::string legality::event(const std::string& kind, int which, const Trainer& t, const std::string& address, Answer& a, std::unique_ptr<pksm::PKX>& made)
+{
+    made.reset(); Socket s{-1}; if (auto e = reach(address, s); !e.empty()) return e;
+    uint32_t status; std::string data; if (!sendAll(s.fd, eventAsk(kind, which, t)) || !number(s.fd, status) || !text(s.fd, a.text, 20000) || !text(s.fd, data, 0x178)) return LOST;
+    a.status = status; if (status == 1) { made = Bank::make(kind, reinterpret_cast<const uint8_t*>(data.data()), data.size()); if (!made || int(made->species()) == 0) { made.reset(); return "The checker sent back something else, so PKSM ignored it."; } }
     return "";
 }

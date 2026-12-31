@@ -2,6 +2,7 @@
 // Finding it: PKSM broadcasts "PKSM-CHECK?" by UDP and gets "PKSM-CHECK1" back.
 // Checking (TCP): "PKLG", how many, then for each: format name (4 letters), size, data.
 // Making legal (TCP): "PKFX", then one Pokémon the same way. Reply: 0 already legal / 1 changed / 2 couldn't, size, text, size, data.
+// Events (TCP): "PKEV", format name, which (or FFFFFFFF for the list), trainer id, gender, language, version, name size, name. Reply as for making legal; the list is only text.
 // Reply to a check: how many, then for each: 0 legal / 1 not legal / 2 couldn't check, size, text. Numbers are 32-bit, low byte first.
 using System;
 using System.Collections.Generic;
@@ -72,7 +73,8 @@ static void Serve(NetworkStream s)
 {
     var four = new byte[4];
     uint Number() { s.ReadExactly(four); return BinaryPrimitives.ReadUInt32LittleEndian(four); }
-    s.ReadExactly(four); var fix = four.AsSpan().SequenceEqual("PKFX"u8); if (!fix && !four.AsSpan().SequenceEqual("PKLG"u8)) throw new InvalidDataException("not from PKSM");
+    s.ReadExactly(four); if (four.AsSpan().SequenceEqual("PKEV"u8)) { Events(s); return; }
+    var fix = four.AsSpan().SequenceEqual("PKFX"u8); if (!fix && !four.AsSpan().SequenceEqual("PKLG"u8)) throw new InvalidDataException("not from PKSM");
     var n = fix ? 1 : Number(); if (n is 0 or > MaxCount) throw new InvalidDataException("wrong count");
     var o = new MemoryStream(); void Put(uint v) { var b = new byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(b, v); o.Write(b); }
     var asked = new List<(string, byte[])>();
@@ -127,4 +129,29 @@ static (int, string, byte[]) Fix(string kind, byte[] d)
         var o = made.Data.ToArray(); return o.Length == d.Length ? (status, text, o) : o.Length > d.Length ? (status, text, o[..d.Length]) : (2, "The result came out the wrong size.", []);
     }
     catch (Exception e) { return (2, "The checker couldn't work on this Pokémon. " + e.Message, []); }
+}
+static void Events(NetworkStream s)
+{
+    var four = new byte[4]; uint Number() { s.ReadExactly(four); return BinaryPrimitives.ReadUInt32LittleEndian(four); }
+    s.ReadExactly(four); var kind = Encoding.ASCII.GetString(four).TrimEnd('\0'); var which = Number(); var id = Number(); var gender = (byte)Number(); var language = (int)Number(); var version = (GameVersion)Number();
+    var size = Number(); if (size > 64) throw new InvalidDataException("wrong name"); var nb = new byte[size]; s.ReadExactly(nb); var name = Encoding.UTF8.GetString(nb);
+    MysteryGift[] all = kind switch { "pk4" => EncounterEvent.MGDB_G4, "pk5" => EncounterEvent.MGDB_G5, "pk6" => EncounterEvent.MGDB_G6, "pk7" => EncounterEvent.MGDB_G7, "pb7" => EncounterEvent.MGDB_G7GG, "pk8" => EncounterEvent.MGDB_G8, "pa8" => EncounterEvent.MGDB_G8A, "pk9" => EncounterEvent.MGDB_G9, "pa9" => EncounterEvent.MGDB_G9A, _ => [] };
+    var o = new MemoryStream(); void Put(uint v) { var b = new byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(b, v); o.Write(b); } void Text(string t) { var b = Encoding.UTF8.GetBytes(t); Put((uint)b.Length); o.Write(b); }
+    var names = GameInfo.GetStrings("en").Species;
+    if (which == uint.MaxValue)
+    {
+        var list = all.Select((g, i) => (g, i)).Where(x => x.g.IsEntity && x.g.Species != 0).OrderBy(x => names[x.g.Species]).ThenByDescending(x => x.i).Select(x => $"{x.i}\t{names[x.g.Species]} Lv. {x.g.Level}{(x.g.IsEgg ? ", egg" : "")}{(x.g.Shiny is Shiny.Always or Shiny.AlwaysStar or Shiny.AlwaysSquare ? ", shiny" : "")}, {x.g.CardTitle.Replace('\u3000', ' ').Replace('\n', ' ').Replace('\t', ' ').Trim()}");
+        Put(0); Text(string.Join('\n', list)); s.Write(o.ToArray()); return;
+    }
+    try
+    {
+        if (which >= all.Length) throw new InvalidDataException("no such event");
+        var gift = all[which]; var tr = new SimpleTrainerInfo(version) { OT = name, ID32 = id, Gender = gender, Language = language };
+        PKM? pk = null; var legal = false;
+        for (var i = 0; i < 40 && !legal; i++) { pk = gift.ConvertToPKM(tr); pk.ResetPartyStats(); if (pk is PB7 b) b.ResetCP(); pk.RefreshChecksum(); Read(pk.Extension, pk.Data.ToArray()); legal = new LegalityAnalysis(pk).Valid; }
+        Console.WriteLine($"{DateTime.Now:HH:mm:ss}  {names[gift.Species]}, event: {(legal ? "legal" : "made, but PKHeX doesn't call it legal")}");
+        var d = pk!.Extension == kind ? pk.Data.ToArray() : []; Put(d.Length > 0 ? 1u : 2u); Text(d.Length == 0 ? "This event is for a different game." : legal ? "It passes PKHeX's rules." : "PKHeX doesn't call it legal as it is. That's usual for eggs and Pokémon HOME gifts."); Put((uint)d.Length); o.Write(d);
+    }
+    catch (Exception e) when (e is not IOException) { Console.WriteLine("  " + e.Message); o = new MemoryStream(); Put(2); Text("That event couldn't be made."); Put(0); }
+    s.Write(o.ToArray());
 }

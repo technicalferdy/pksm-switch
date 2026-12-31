@@ -16,7 +16,7 @@ constexpr Col NAVY = hex(0x0f1659), INDIGO = hex(0x283593), WHITE = hex(0xffffff
 
 struct App
 {
-    enum Screen { Picker, Menu, Storage, Editor, Bag, Settings };
+    enum Screen { Picker, Menu, Storage, Editor, Bag, Settings, Tools, Hex };
     Gfx g;
     Screen screen = Picker;
     bool quit = false;
@@ -47,7 +47,10 @@ struct App
     struct Report { int status; std::string title; std::vector<std::string> lines; int at = 0; std::function<void()> back; std::string yes = {}; std::function<void()> go = {}; };
     std::optional<Report> report;
     std::string checker; // the computer's address, or empty to look for it
-    void loadChecker();
+    bool music = true;
+    void loadSettings();
+    void saveSettings();
+    void setLanguage(pksm::Language);
     void checkOne(const pksm::PKX&);
     void checkBox();
     void makeLegal(); // works on the Pokémon in the editor
@@ -66,10 +69,32 @@ struct App
     std::string note; uint32_t noteUntil = 0;
     void say(const std::string& t) { note = t; noteUntil = SDL_GetTicks() + 3500; }
     Place here() const { return {side == 0, box[side], slot}; }
-    int boxes(int k) const { return k ? s.view->boxes : Bank::BOXES; }
-    void loadBoxes() { for (int k = 0; k < 2; k++) { mons[k].clear(); for (int i = 0; i < 30; i++) mons[k].push_back(s.mon({k == 0, box[k], i})); } }
+    int boxes(int k) const { return k ? s.gameBoxes() : s.bank.boxes(); }
+    std::string boxName(int k, int b) const { return k ? s.gameBoxName(b) : s.bank.boxName(b); }
+    // several at once: first a corner is marked, then the whole block is in hand
+    std::optional<Place> corner; std::vector<Place> group; int groupX = 0, groupY = 0;
+    bool inBlock(int k, int i) const { if (!corner || corner->bank != (k == 0) || corner->box != box[k] || side != k) return false; const int a = corner->slot, b = slot; return i % 6 >= std::min(a % 6, b % 6) && i % 6 <= std::max(a % 6, b % 6) && i / 6 >= std::min(a / 6, b / 6) && i / 6 <= std::max(a / 6, b / 6); }
+    void startGroup();
+    void dropGroup();
+    void boxTools();
+    void sortMenu();
+    void banks();
+    // filters: what doesn't fit is drawn faintly
+    struct Filter { std::string name; std::function<bool(const pksm::PKX&)> fits; bool invert = false; };
+    std::vector<Filter> filters; bool faint[2][30] = {};
+    void filterMenu();
+    void addFilter();
+    void loadBoxes() { for (int k = 0; k < 2; k++)
+        {
+            box[k] = std::clamp(box[k], 0, boxes(k) - 1); mons[k].clear();
+            for (int i = 0; i < 30; i++)
+            {
+                const Place p{k == 0, box[k], i}; mons[k].push_back(s.mon(p)); faint[k][i] = false;
+                if (!filters.empty() && !mons[k][i].empty) if (auto q = s.get(p)) for (auto& f : filters) if (f.fits(*q) == f.invert) faint[k][i] = true;
+            }
+        } }
     void turn(int k, int d) { box[k] = (box[k] + d + boxes(k)) % boxes(k); loadBoxes(); }
-    std::string blocked() const { return side && !s.editable() ? "This save can only be viewed for now. Changing Brilliant Diamond and Shining Pearl saves isn't supported yet." : ""; }
+    std::string blocked() const { return side && !s.view->core() ? s.locked() : ""; }
     void show(const std::string& e) { if (!e.empty()) message = e; loadBoxes(); }
     void pressSlot();
     void startCopy();
@@ -82,7 +107,17 @@ struct App
     struct Row { std::string name, value; std::function<void(int)> nudge; std::function<void()> open; };
     std::unique_ptr<pksm::PKX> pk; Place pkAt{}; bool pkChanged = false, pkNew = false; int tab = 0, row = 0;
     std::vector<Row> rows();
-    std::vector<Row> mainRows(), statRows(), moveRows(), miscRows(), settingRows();
+    std::vector<Row> mainRows(), statRows(), moveRows(), miscRows(), metRows(), settingRows(), toolRows();
+    std::vector<Row> screenRows() { return screen == Settings ? settingRows() : screen == Tools ? toolRows() : rows(); }
+    void batchMenu();
+    void ribbons();
+    int hexAt = 0;
+    void pressHex(uint32_t);
+    void drawHex();
+    void drawTools();
+    std::vector<std::pair<int, std::string>> events; std::string eventsFor;
+    void openEvents();
+    void takeEvent(int);
     void keep();
     void leaveEditor();
     void drawEditor();
@@ -99,6 +134,7 @@ struct App
 
     void openSave()
     {
+        filters.clear(); group.clear(); corner.reset();
         if (saves.empty()) return;
         if (auto e = s.open(saves[pick]); !e.empty()) { message = e; return; }
         box[0] = 0; box[1] = s.view->currentBox; slot = 0; side = 1; menu = 0; held.reset(); pouch = line = 0; pouches.clear();
@@ -131,8 +167,9 @@ struct App
     {
         menu = m;
         if (m == 0 || m == 1) { editing = m == 1; held.reset(); screen = Storage; loadBoxes(); }
-        else if (m == 2 || m == 3) message = m == 2 ? "Events are the next part to be built." : "Scripts are still to be built, after Events.";
-        else if (!s.editable() && m == 4) message = "This save can only be viewed for now, so its bag isn't available.";
+        else if (m != 5 && !s.editable()) message = s.locked();
+        else if (m == 2) openEvents();
+        else if (m == 3) { row = 0; screen = Tools; }
         else if (m == 4) { loadPouch(pouch); screen = Bag; }
         else { row = 0; screen = Settings; }
     }
@@ -170,10 +207,21 @@ struct App
         }
         else if (screen == Storage)
         {
-            int c = side * 6 + slot % 6 + dx, r = slot / 6 + dy; c = (c + 12) % 12; r = (r + 5) % 5;
-            side = c / 6; slot = r * 6 + c % 6;
+            int c = side * 6 + slot % 6 + dx, r = slot / 6 + dy;
+            if (corner) c = std::clamp(c, side * 6, side * 6 + 5); // a block stays inside one box
+            c = (c + 12) % 12; r = (r + 5) % 5; side = c / 6; slot = r * 6 + c % 6;
+            if (corner || !group.empty())
+            {
+                if (!corner && (b & (BtnL | BtnR))) turn(side, b & BtnR ? 1 : -1);
+                if (b & BtnA) { if (corner) startGroup(); else dropGroup(); }
+                if ((b & BtnX) && corner) { copying = true; startGroup(); }
+                if (b & BtnB) { corner.reset(); group.clear(); }
+                return;
+            }
             if (b & BtnL) turn(side, -1);
             if (b & BtnR) turn(side, 1);
+            if ((b & BtnZL) && !held) { startGroup(); return; }
+            if (b & BtnZR) { filterMenu(); return; }
             if (b & BtnA) pressSlot();
             else if (b & BtnY) edit();
             else if (b & BtnX) actions();
@@ -181,15 +229,16 @@ struct App
         }
         else if (screen == Editor)
         {
-            if (b & (BtnL | BtnR)) { tab = (tab + (b & BtnR ? 1 : 3)) % 4; row = 0; }
+            if (b & (BtnL | BtnR)) { tab = (tab + (b & BtnR ? 1 : 4)) % 5; row = 0; }
             else if (b & BtnX) keep();
             else if (b & BtnY) checkOne(*pk);
             else if (b & BtnB) leaveEditor();
             else pressRows(rows(), b);
         }
         else if (screen == Bag) pressBag(b);
+        else if (screen == Hex) pressHex(b);
         else if (b & BtnB) screen = Menu;
-        else pressRows(settingRows(), b);
+        else pressRows(screenRows(), b);
     }
     void tap(float x, float y)
     {
@@ -202,14 +251,15 @@ struct App
     // ---- shared pieces
     void hints(std::vector<std::pair<std::string, std::string>> h, bool dark)
     {
-        float w = -30; for (auto& [k, t] : h) w += (k == "LR" ? 60 : 28) + 6 + g.width(t, 17, false) + 30;
+        float w = -30; for (auto& [k, t] : h) w += (k == "LR" ? 60 : k[0] == 'Z' ? 38 : 28) + 6 + g.width(t, 17, false) + 30;
         float x = 640 - w / 2;
         for (auto& [k, t] : h)
         {
             const float from = x;
-            for (char c : k) { g.round({x, 678, 28, 28}, 14, dark ? WHITE : NAVY); g.text(std::string(1, c), x + 14, 692, 15, dark ? NAVY : WHITE, Center, true); x += 32; }
+            if (k[0] == 'Z') { g.round({x, 678, 38, 28}, 14, dark ? WHITE : NAVY); g.text(k, x + 19, 692, 14, dark ? NAVY : WHITE, Center, true); x += 42; }
+            else for (char c : k) { g.round({x, 678, 28, 28}, 14, dark ? WHITE : NAVY); g.text(std::string(1, c), x + 14, 692, 15, dark ? NAVY : WHITE, Center, true); x += 32; }
             x += 2 + g.text(t, x + 2, 692, 17, dark ? WHITE : BLACK) + 30;
-            const uint32_t b = k == "A" ? BtnA : k == "B" ? BtnB : k == "X" ? BtnX : k == "Y" ? BtnY : k == "+" ? BtnPlus : 0;
+            const uint32_t b = k == "A" ? BtnA : k == "B" ? BtnB : k == "X" ? BtnX : k == "Y" ? BtnY : k == "+" ? BtnPlus : k == "ZL" ? BtnZL : k == "ZR" ? BtnZR : 0;
             if (b) hit({from - 6, 664, x - from - 18, 56}, [this, b] { press(b); });
         }
     }
@@ -251,7 +301,11 @@ struct App
     static Col typeColour(const Mon& m)
     {
         static const std::map<std::string, uint32_t> c = {{"Normal", 0xc9c3b4}, {"Fighting", 0xd0603c}, {"Flying", 0x9db8ee}, {"Poison", 0xa565c0}, {"Ground", 0xd9b45c}, {"Rock", 0xbfa65a}, {"Bug", 0xa9bd38}, {"Ghost", 0x8273b5}, {"Steel", 0xb1bdc8}, {"Fire", 0xf08040}, {"Water", 0x5f9cec}, {"Grass", 0x76c266}, {"Electric", 0xf4cf3c}, {"Psychic", 0xf47fa3}, {"Ice", 0x8fdcdc}, {"Dragon", 0x7a74e6}, {"Dark", 0x8c7a6c}, {"Fairy", 0xf0a8d4}};
-        if (!m.types.empty()) if (auto i = c.find(m.types[0]); i != c.end()) return hex(i->second);
+        if (!m.types.empty()) 
+        {
+            if (auto i = c.find(m.types[0]); i != c.end() && ::LANG == pksm::Language::ENG) return hex(i->second);
+            for (int t = 0; t < 18; t++) if (pksm::Type(u8(t)).localize(::LANG) == m.types[0]) if (auto i = c.find(pksm::Type(u8(t)).localize(pksm::Language::ENG)); i != c.end()) return hex(i->second);
+        }
         static const uint32_t f[] = {0x76c266, 0xf08040, 0x5f9cec, 0xf4cf3c, 0xb79ad8, 0xf0a8d4, 0x8fdcdc, 0xd9b45c};
         return hex(f[m.species % 8]);
     }
@@ -297,7 +351,7 @@ struct App
     void drawPicker()
     {
         g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("Version 0.7", 1248, 34, 17, PALE, Right);
+        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("Version 0.8", 1248, 34, 17, PALE, Right);
         g.round({32, 92, 760, 536}, 10, INDIGO); g.round({816, 92, 432, 536}, 10, INDIGO);
         g.text("Saves found", 52, 126, 20, WHITE, Left, true);
         if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, then reopen PKSM.", 412, 376, 17, hex(0xbbd0fe), Center); }
@@ -341,20 +395,20 @@ struct App
     void drawMenu()
     {
         backdrop(hex(0x9ebae9), hex(0x8babdd), hex(0x8babdd), hex(0x6f97cf), hex(0xeefcff), hex(0x33496f, 90));
-        g.text("PKSM", 32, 34, 28, BLACK, Left, true); tag(!s.editable() ? "View only" : s.dirty() ? "Unsaved changes" : "No changes", s.dirty() ? MAROON : hex(0x0f3050));
+        g.text("PKSM", 32, 34, 28, BLACK, Left, true); tag(!s.view->core() ? "View only" : s.old() && !s.dirty() ? "Look and copy" : s.dirty() ? "Unsaved changes" : "No changes", s.dirty() ? MAROON : hex(0x0f3050));
         g.round({32, 103, 420, 484}, 10, hex(0x141946, 77)); g.round({32, 100, 420, 484}, 10, hex(0xf0faff, 220));
         g.text(s.view->game, 56, 136, 24, BLACK, Left, true, 372); g.text(saves[pick].user, 56, 168, 17, BLACK, Left, false, 372);
         char id[24]; snprintf(id, sizeof id, "%06u", unsigned(s.view->tid));
         auto n = [](int v) { return v < 0 ? std::string("Not read yet") : std::to_string(v); };
         std::pair<const char*, std::string> rows[] = {{"Generation", s.view->generation}, {"Trainer Name", s.view->trainer}, {"Trainer ID", id}, {"Badges", n(s.view->badges)}, {"Money", std::to_string(s.view->money)}, {"Hours played", n(s.view->hours)}, {"Dex seen / caught", s.view->dexSeen < 0 ? "Not read yet" : n(s.view->dexSeen) + " / " + n(s.view->dexCaught)}};
         for (int i = 0; i < 7; i++) { float y = 198 + i * 54; if (i % 2 == 0) g.rect({32, y, 420, 54}, hex(0x5d86c1, 64)); g.text(rows[i].first, 56, y + 27, 19, BLACK); g.text(rows[i].second, 428, y + 27, 19, BLACK, Right, true, 200); }
-        const char* names[] = {"Storage", "Editor", "Events", "Scripts", "Bag", "Settings"};
+        const char* names[] = {"Storage", "Editor", "Events", "Tools", "Bag", "Settings"};
         for (int i = 0; i < 6; i++)
         {
             Rect r{476.f + i % 2 * 394, 100.f + i / 2 * 150, 378, 134};
             if (i == menu) g.round({r.x - 5, r.y - 5, r.w + 10, r.h + 14}, 12, WHITE);
             g.round({r.x, r.y + 4, r.w, r.h}, 8, hex(0x0f1659, 150)); g.round(r, 8, NAVY); g.round({r.x + 10, r.y, r.w - 10, r.h}, 8, INDIGO); g.rect({r.x + 10, r.y, 8, r.h}, INDIGO);
-            const bool soon = i == 2 || i == 3; icon(i, r.x + 44, r.y + 41); g.text(names[i], r.x + 126, r.y + (soon ? 52 : 67), 26, WHITE, Left, true);
+            const bool soon = false; icon(i, r.x + 44, r.y + 41); g.text(names[i], r.x + 126, r.y + (soon ? 52 : 67), 26, WHITE, Left, true);
             if (soon) g.text("Not built yet", r.x + 126, r.y + 88, 16, hex(0xc5cae9));
             hit(r, [this, i] { openScreen(i); });
         }
@@ -371,16 +425,19 @@ struct App
     void drawStorage()
     {
         backdrop(hex(0xa1e99e), hex(0x7dd177), hex(0x90dd8b), hex(0x65c15d), hex(0xf3ffe9), hex(0x3f7a3a, 90));
-        g.text("Storage", 32, 34, 28, BLACK, Left, true); tag(s.view->game, MAROON);
-        boxBar(32, "Bank " + std::to_string(box[0] + 1), 0); boxBar(792, s.view->boxName(box[1]), 1);
+        g.text("Storage", 32, 34, 28, BLACK, Left, true); if (!filters.empty()) { const std::string t = filters.size() == 1 ? "Showing: " + std::string(filters[0].invert ? "not " : "") + filters[0].name : std::to_string(filters.size()) + " filters on"; const float w = g.width(t, 17, true) + 32; g.round({176, 18, w, 32}, 16, MAROON); g.text(t, 192, 34, 17, WHITE, Left, true); } tag(s.view->game, MAROON);
+        boxBar(32, boxName(0, box[0]), 0); boxBar(792, boxName(1, box[1]), 1);
         for (int k = 0; k < 2; k++) for (int i = 0; i < 30; i++)
         {
             Rect r{32.f + k * 760 + i % 6 * 76, 152.f + i / 6 * 72, 76, 72};
             const bool lifted = held && *held == Place{k == 0, box[k], i};
             if (k == side && i == slot) g.round(r, 8, hex(0xffffff, 200));
             else if (lifted) g.round(r, 8, hex(0xf3c243, 170));
-            if (!mons[k][i].empty && !(lifted && !copying)) token(mons[k][i], r.x + 38, r.y + 36, 54);
-            hit(r, [this, k, i] { if (side == k && slot == i) pressSlot(); else { side = k; slot = i; if (held) pressSlot(); } });
+            const bool taken = std::find(group.begin(), group.end(), Place{k == 0, box[k], i}) != group.end();
+            if (inBlock(k, i)) g.round(r, 8, hex(0x8fecfb, 190)); else if (taken) g.round(r, 8, hex(0xf3c243, 170));
+            if (k && box[1] == s.partyBox() && i >= 6) continue;
+            if (!mons[k][i].empty && !((lifted || taken) && !copying)) { token(mons[k][i], r.x + 38, r.y + 36, 54); if (faint[k][i]) g.round(r, 8, hex(0xa9e2a3, 205)); }
+            hit(r, [this, k, i] { if (corner && side != k) return; if (corner || !group.empty()) { side = k; slot = i; press(BtnA); return; } if (side == k && slot == i) pressSlot(); else { side = k; slot = i; if (held) pressSlot(); } });
         }
         if (!s.bank.usable()) { g.rect({32, 152, 456, 360}, hex(0xf3fdef, 230)); g.text("The bank file is damaged", 260, 320, 20, BLACK, Center, true); g.text("PKSM has left it untouched", 260, 350, 17, BLACK, Center); }
         float px = 32 + side * 760 + slot % 6 * 76 + 36, py = 152 + slot / 6 * 72 - 16 + std::sin(SDL_GetTicks() / 180.f) * 3;
@@ -405,13 +462,20 @@ struct App
             const char* k[] = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
             for (int i = 0; i < 6; i++) { float x = 547 + i * 37.3f; g.text(k[i], x, 446, 13, BLACK, Center); g.text(std::to_string(m.ivs[i]), x, 472, 17, BLACK, Center, true); }
         }
+        if (!group.empty())
+        {
+            for (auto& p : group) { const int c = side * 6 + slot % 6 + p.slot % 6 - groupX, r = slot / 6 + p.slot / 6 - groupY; if (c < side * 6 || c > side * 6 + 5 || r > 4) continue; const Mon m = s.mon(p); if (!m.empty) token(m, 32 + side * 760 + c % 6 * 76 + 42, 152 + r * 72 + 26, 50); }
+            const std::string t = std::to_string(group.size()) + (copying ? " to copy" : " in hand"); g.round({px + 26, py - 20, g.width(t, 15, true) + 20, 26}, 13, MAROON); g.text(t, px + 36, py - 7, 15, WHITE, Left, true);
+        }
         const bool on = !m.empty;
         std::pair<const char*, std::function<void()>> b[] = {{on ? "Edit" : "New Pokémon", [this] { edit(); }}, {held ? "Put back" : "Move", [this] { if (held) held.reset(); else { editing = false; pressSlot(); } }}, {"Copy", [this] { startCopy(); }}, {"More", [this] { actions(); }}, {"Save changes", [this] { askSave(); }}};
         for (int i = 0; i < 5; i++) pill({32.f + i * 246, 536, 232, 56}, b[i].first, i == 4, b[i].second, i == 4 ? s.dirty() : i == 3 || (i == 0 && !held) || on);
-        if (held) hints({{"A", copying ? "Put the copy here" : "Put it here"}, {"LR", "Change box"}, {"B", "Cancel"}}, false);
-        else if (editing) hints({{"A", on ? "Edit" : "New Pokémon"}, {"X", "More"}, {"LR", "Change box"}, {"B", "Back"}}, false);
-        else if (!on) hints({{"A", "New Pokémon"}, {"X", "More"}, {"LR", "Change box"}, {"B", "Back"}}, false);
-        else hints({{"A", "Move"}, {"Y", "Edit"}, {"X", "More"}, {"LR", "Change box"}, {"B", "Back"}}, false);
+        if (corner) hints({{"A", "Pick these up"}, {"X", "Copy these"}, {"B", "Cancel"}}, false);
+        else if (!group.empty()) hints({{"A", "Put them here"}, {"LR", "Change box"}, {"B", "Cancel"}}, false);
+        else if (held) hints({{"A", copying ? "Put the copy here" : "Put it here"}, {"LR", "Change box"}, {"B", "Cancel"}}, false);
+        else if (editing) hints({{"A", on ? "Edit" : "New Pokémon"}, {"X", "More"}, {"ZL", "Several"}, {"ZR", "Filter"}, {"LR", "Change box"}, {"B", "Back"}}, false);
+        else if (!on) hints({{"A", "New Pokémon"}, {"X", "More"}, {"ZL", "Several"}, {"ZR", "Filter"}, {"LR", "Change box"}, {"B", "Back"}}, false);
+        else hints({{"A", "Move"}, {"Y", "Edit"}, {"X", "More"}, {"ZL", "Several"}, {"ZR", "Filter"}, {"LR", "Change box"}, {"B", "Back"}}, false);
     }
     std::vector<std::string> wrap(const std::string& t, float size, bool bold, float w)
     {
@@ -423,7 +487,7 @@ struct App
     void draw()
     {
         hits.clear(); g.begin();
-        switch (screen) { case Picker: drawPicker(); break; case Menu: drawMenu(); break; case Storage: drawStorage(); break; case Editor: drawEditor(); break; case Bag: drawBag(); break; default: drawSettings(); }
+        switch (screen) { case Picker: drawPicker(); break; case Menu: drawMenu(); break; case Storage: drawStorage(); break; case Editor: drawEditor(); break; case Bag: drawBag(); break; case Tools: drawTools(); break; case Hex: drawHex(); break; default: drawSettings(); }
         if (!note.empty() && SDL_GetTicks() < noteUntil) { const float w = g.width(note, 18, true) + 56, y = screen == Editor ? 12 : 606; g.round({640 - w / 2, y, w, 44}, 22, NAVY); g.text(note, 640, y + 22, 18, WHITE, Center, true); }
         if (list) { hits.clear(); drawList(); }
         if (report) { hits.clear(); drawReport(); }
