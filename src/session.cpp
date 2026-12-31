@@ -2,9 +2,12 @@
 #include "pkx/PK3.hpp"
 #include "move_pp.hpp"
 #include "pkx/PB7.hpp"
+#include "pkx/PK9.hpp"
+#include "utils/DateTime.hpp"
 #include "sav/Item.hpp"
 #include "sav/SavLGPE.hpp"
 #include "utils/i18n.hpp"
+#include "utils/random.hpp"
 #include <algorithm>
 #include <cstdio>
 
@@ -107,6 +110,42 @@ std::string Session::edit(Place p, PKX& pk)
 {
     if (auto e = check(p, &pk); !e.empty()) return e;
     finish(pk); put(p, &pk); return "";
+}
+std::string Session::canCreate(Place p) const
+{
+    if (!editable()) return "This save can only be viewed for now, so PKSM can't make a new Pokémon for it.";
+    if (get(p)) return "There's already a Pokémon in that slot.";
+    if (!p.bank && kind == "pb7") return "Let's Go keeps your party inside the boxes, so adding Pokémon there isn't supported yet.";
+    return check(p, nullptr);
+}
+GameVersion Session::version() const
+{
+    // FireRed and LeafGreen saves look the same, so go by the game that the save came from.
+    if (kind == "pk3") return (entry.title + entry.path).find("Leaf") != std::string::npos ? GameVersion::LG : GameVersion::FR;
+    return view->core()->version();
+}
+Language Session::language() const
+{
+    auto& s = *view->core(); if (kind != "pk3") return s.language() == Language::None ? Language::ENG : s.language();
+    // These two don't store a language, but the trainer's own Pokémon do.
+    for (int i = 0; i < s.maxSlot(); i++) if (auto p = get({false, i / 30, i % 30})) if (p->TID() == s.TID() && p->SID() == s.SID() && p->otName() == s.otName() && p->language() != Language::None) return p->language();
+    return s.language();
+}
+std::unique_ptr<PKX> Session::create(Species sp)
+{
+    auto& s = sav(); auto p = s.emptyPkm()->partyClone(); const auto any = [](u32 most) { return pksm::randomNumber(0, most); };
+    p->encryptionConstant(any(0xFFFFFFFE) + 1); p->PID(any(0xFFFFFFFE) + 1);
+    p->language(language()); p->version(version());
+    p->TID(s.TID()); p->SID(s.SID()); setTrainerName(*p, s.otName()); p->otGender(s.gender());
+    p->nature(Nature(u8(any(24)))); p->gender(any(1) ? Gender::Female : Gender::Male);
+    p->ball(kind == "pa8" ? Ball::LAPoke : Ball::Poke);
+    p->species(sp); setSpecies(*p, sp); p->level(50); p->metLevel(50); p->metDate(Date::today());
+    for (Stat t : {Stat::HP, Stat::ATK, Stat::DEF, Stat::SPD, Stat::SPATK, Stat::SPDEF}) p->iv(t, u16(any(31)));
+    p->currentFriendship(p->baseFriendship());
+    if (kind == "pk9") { auto& q = static_cast<PK9&>(*p); q.teraTypeOriginal(u8(p->type1())); q.teraTypeOverride(19); }
+    auto d = p->rawData(); // positions from PKHeX: no ribbon on show (a zero there is a real ribbon), and it obeys at its own level
+    if (kind == "pk8") d[0xE8] = 0xFF; else if (kind == "pa8") d[0xF8] = 0xFF; else if (kind == "pk9" || kind == "pa9") { d[0xD4] = 0xFF; d[0x11F] = 50; }
+    setShiny(*p, false); finish(*p); return p;
 }
 std::string Session::dump(Place p, std::string& where)
 {
@@ -276,7 +315,10 @@ void Session::setSpecies(PKX& pk, Species s) // the same steps as PKSM's species
     const bool shiny = pk.shiny(), named = pk.nicknamed(); const u8 lv = pk.level();
     if (!named) { std::string n = s.localize(pk.language()); if (pk.generation() <= Generation::FOUR) std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return c < 0x80 ? toupper(c) : c; }); setNickname(pk, n); }
     pk.species(s); pk.alternativeForm(0); pk.setAbility(0);
-    pk.PID(PKX::getRandomPID(pk.species(), pk.gender(), pk.version(), pk.nature(), 0, pk.abilityNumber(), shiny, pk.TSV(), pk.PID(), pk.generation()));
+    const u8 g = pk.genderType(); // some species have only one gender, or none
+    const Gender want = g == 255 ? Gender::Genderless : g == 254 ? Gender::Female : g == 0 ? Gender::Male : pk.gender() == Gender::Genderless ? Gender::Male : pk.gender();
+    if (pk.generation() != Generation::THREE && pk.gender() != want) pk.gender(want); // in FireRed and LeafGreen it comes from the PID
+    pk.PID(PKX::getRandomPID(pk.species(), want, pk.version(), pk.nature(), 0, pk.abilityNumber(), shiny, pk.TSV(), pk.PID(), pk.generation()));
     pk.level(lv); setShiny(pk, shiny);
     if (!named) pk.nicknamed(false);
 }

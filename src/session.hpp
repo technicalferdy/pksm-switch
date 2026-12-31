@@ -29,6 +29,9 @@ public:
     std::string clearBox(bool bank, int box);
     std::string swapBoxes(int bankBox, int gameBox);
     std::string edit(Place, pksm::PKX&);
+    std::string canCreate(Place) const; // "" when a new Pokémon can go there
+    std::unique_ptr<pksm::PKX> create(pksm::Species); // a new one, caught by this save's own trainer
+    pksm::Language language() const; // the game's language
     std::string dump(Place, std::string& where);
 
     std::string save(std::string& backup);              // the whole safe-save sequence
@@ -60,6 +63,7 @@ private:
     std::string check(Place to, const pksm::PKX* pk) const;
     void put(Place, const pksm::PKX* pk);
     std::string partyLock(Place) const;
+    pksm::GameVersion version() const;
     std::string writeChecked(const std::vector<uint8_t>& out, std::string& backup);
     static bool same(SaveView& a, SaveView& b);
     SaveEntry entry;

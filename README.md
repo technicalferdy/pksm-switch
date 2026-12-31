@@ -14,10 +14,11 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.6)
+## What works (0.7)
 
 - Finding saves for every user on the console
 - Storage: a 40-box bank beside the game's boxes. Move, copy, release, swap boxes, save a Pokémon to a file
+- New Pokémon in any empty slot, under the open save's own trainer name, ID, secret ID, gender and language
 - Editor: species, form, nickname, level, gender, shiny, nature, ability, item, ball, IVs, EVs, moves, trainer and Tera type
 - Bag: add, remove and change amounts. Key items and similar are view only
 - Legality checks for one Pokémon or a whole box, by PKHeX's rules, with a computer's help (below)
