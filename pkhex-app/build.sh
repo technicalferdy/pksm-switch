@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compiles PKHeX ahead of time for the Switch with mono-nx (github.com/exelix11/mono-nx). Runs on GitHub: see .github/workflows/pkhex.yml.
-# Usage: build.sh <folder to work in>. Leaves pkhex-test-mixed.nro and pkhex-test-full.nro there.
+# Usage: build.sh <folder to work in>. Leaves three test apps there, and the names of their functions for reading a crash.
 set -eo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); W=$(mkdir -p "$1" && cd "$1" && pwd); cd "$W"
 PKHEX=${PKHEX:-26.12.02}; MONO=285b277
@@ -18,39 +18,50 @@ dotnet build -c Release app/managed/program.csproj -v q 2>&1 | grep -E "error|Wa
 echo "== The same test on this computer"
 dotnet app/managed/bin/Release/net9.0/program.dll | tee pc-result.txt
 
-cd mono-nx/native/aot; rm -rf output managed/bin
-R=$MONO_NX_ROOT; X=$R/src/mono/System.Private.CoreLib/src/ILLink
+echo "== Building the small one"
+cp -R "$HERE/hello" app/ && dotnet build -c Release app/hello/program.csproj -v q 2>&1 | grep -E "error|Elapsed" | sort -u
+R=$MONO_NX_ROOT; X=$R/src/mono/System.Private.CoreLib/src/ILLink; export PATH=$PATH:$DEVKITPRO/devkitA64/bin
+trim() { # folder of the program, folder for the result, more programs to keep whole
+  local from=$1 to=$2; shift 2; local keep=(); for a in "$@"; do keep+=(-a "$from/$a"); done
+  # Everything the program doesn't use is cut away, except from PKHeX itself.
+  dotnet "$R/artifacts/bin/Mono.Linker/Debug/net9.0/illink.dll" -x "$X/ILLink.Descriptors.xml" -x "$X/ILLink.LinkAttributes.xml" --feature System.Resources.UseSystemResourceKeys true \
+    -d "$from" -d "$R/artifacts/bin/mono/libnx.arm64.Debug/" -d "$R/artifacts/bin/runtime/net9.0-libnx-Debug-arm64/" --trim-mode link "${keep[@]}" -out "$to" > trim.log 2>&1 || { tail -40 trim.log; exit 1; }
+  ls "$to" | wc -l
+}
 echo "== Trimming"
-# Everything the program doesn't use is cut away, except from PKHeX itself.
-dotnet "$R/artifacts/bin/Mono.Linker/Debug/net9.0/illink.dll" -x "$X/ILLink.Descriptors.xml" -x "$X/ILLink.LinkAttributes.xml" --feature System.Resources.UseSystemResourceKeys true \
-  -d "$W/app/managed/bin/Release/net9.0/" -d "$R/artifacts/bin/mono/libnx.arm64.Debug/" -d "$R/artifacts/bin/runtime/net9.0-libnx-Debug-arm64/" --trim-mode link -a "$W/app/managed/bin/Release/net9.0/program.dll" -a "$W/app/managed/bin/Release/net9.0/PKHeX.Core.dll" > trim.log 2>&1 || { tail -40 trim.log; exit 1; }
-grep -v "warning IL" trim.log | tail -5 || true
-ls -la output; test -f output/PKHeX.Core.dll
-sed -i 's/^;force_full_application/force_full_application/' romfs/aot_config.ini
-cp "$HERE/source/pk.c" source/; cp source/main.c main.original; cp output/*.dll romfs/; cp "$ICU_NX_INSTALL_DIR/share/icu/77.1/icudt77l.dat" romfs/
-export PATH=$PATH:$DEVKITPRO/devkitA64/bin
-# "mixed" can interpret the odd method the compiler left out; "full" can't, but is simpler.
-for KIND in mixed full; do
-  echo "== Compiling for the Switch: $KIND"
-  OPT=full,static; MODE=MONO_AOT_MODE_FULL; [ $KIND = mixed ] && { OPT=full,interp,static; MODE=MONO_AOT_MODE_INTERP; }
-  rm -rf build output/*.o mono_aot.log
-  for f in output/*.dll; do
-    "$R/artifacts/bin/mono/linux.x64.Debug/cross/linux-x64/libnx-arm64/mono-aot-cross" --path=output/ --aot=$OPT,direct-icalls,direct-pinvoke,tool-prefix=aarch64-none-elf- "$f" > one.log 2>&1 || { tail -30 one.log; exit 1; }
-    cat one.log >> mono_aot.log; echo "$(basename "$f"): $(grep -E '^Compiled' one.log)"
-  done
-  grep "Linking symbol:" mono_aot.log | sed "s/.*Linking symbol: '\([^']*\)'.*/STATIC_MONO_SYM(\1);/" > source/mono_symbols.h
-  sed "s/MONO_AOT_MODE_FULL/$MODE/" main.original > source/main.c
-  build() { make -j"$(nproc)" DEFINES="-DKIND='\"$KIND\"'" TARGET=pkhex-test-$KIND APP_TITLE="PKHeX test ($KIND)" APP_AUTHOR="PKSM-NX" APP_VERSION=3 > make.log 2>&1; }
+trim "$W/app/hello/bin/Release/net9.0" "$W/dll-hello" program.dll
+trim "$W/app/managed/bin/Release/net9.0" "$W/dll-pkhex" program.dll PKHeX.Core.dll; test -f "$W/dll-pkhex/PKHeX.Core.dll"
+
+cd mono-nx/native; cp aot/romfs/aot_config.ini "$W/config.ini"; sed -i 's/^;force_full_application/force_full_application/' "$W/config.ini"
+FLAG=; aarch64-none-elf-nm "$R/artifacts/obj/mono/libnx.arm64.Debug/out/lib/libmonosgen-2.0.a" 2>/dev/null | grep "T __libnx_exception_handler" && FLAG=-DNO_HANDLER
+sed -i 's|return(void \*)console_update;|&\n    PK(pk_save) PK(pk_wait) PK(pk_kind) PK(pk_mark)|; s|^void\* getsym_Internal|#define PK(f) else if (strcmp(name, #f) == 0) { extern void f(void); return (void*)f; }\n&|' shared/dl_shim.c; grep -n "PK(" shared/dl_shim.c
+
+one() { # kind, trimmed dlls, title
+  local KIND=$1 DLL=$2 DIR=aot DEF="$FLAG -DKIND='\"$1\"'" EXTRA=(); echo "== For the Switch: $KIND"
+  [ $KIND = 3-interpreter ] && { DIR=interpreter; DEF="$DEF -DPK_INTERP"; EXTRA=(ROMFS=romfs MONO_NX_USE_CIMGUI=0 MONO_NX_USE_SDL2=0); }
+  cd $DIR; rm -rf build output romfs managed; mkdir -p output romfs; cp "$DLL"/*.dll output/; cp output/*.dll "$ICU_NX_INSTALL_DIR/share/icu/77.1/icudt77l.dat" romfs/; cp "$W/config.ini" romfs/aot_config.ini
+  rm -f source/*.c source/mono_symbols.h; cp "$HERE"/source/*.c source/; : > mono_aot.log
+  if [ $DIR = aot ]; then
+    for f in output/*.dll; do
+      "$R/artifacts/bin/mono/linux.x64.Debug/cross/linux-x64/libnx-arm64/mono-aot-cross" --path=output/ --aot=full,static,direct-icalls,direct-pinvoke,tool-prefix=aarch64-none-elf- "$f" > one.log 2>&1 || { tail -30 one.log; exit 1; }
+      cat one.log >> mono_aot.log
+    done
+    grep "Linking symbol:" mono_aot.log | sed "s/.*Linking symbol: '\([^']*\)'.*/STATIC_MONO_SYM(\1);/" > source/mono_symbols.h; echo "$(wc -l < source/mono_symbols.h) parts compiled"
+  fi
+  build() { make -j"$(nproc)" DEFINES="$DEF" TARGET=pkhex-test-$KIND APP_TITLE="$3" APP_AUTHOR="PKSM-NX" APP_VERSION=4 "${EXTRA[@]}" > make.log 2>&1; }
   # The Switch runtime has no OpenSSL. PKHeX only needs it for whole saves and the internet, which PKSM-NX does by itself,
   # so those functions are filled in with ones that write down that they were called and do nothing.
-  rm -f source/missing.c
-  if ! build; then
+  if ! build "$@"; then
     grep -oE "undefined reference to .[A-Za-z0-9_]+" make.log | sed 's/.* to .//' | sort -u > missing.txt || true
-    [ -s missing.txt ] || { grep -E "error|rror:" make.log | head -20; tail -20 make.log; exit 1; }
-    echo "Filled in: $(wc -l < missing.txt), $(sed 's/_.*//' missing.txt | sort | uniq -c | tr '\n' ' ')"; grep -v "^CryptoNative_" missing.txt || true
+    [ -s missing.txt ] || { grep -E "rror" make.log | head -20; tail -20 make.log; exit 1; }
+    echo "Filled in: $(wc -l < missing.txt), $(sed 's/_.*//' missing.txt | sort | uniq -c | tr '\n' ' ')"
+    grep -vE "^(CryptoNative|NetSecurityNative)_" missing.txt && { echo "Those shouldn't be missing"; exit 1; }
     { echo 'void pk_missing(const char*);'; while read -r n; do echo "long $n(void) { pk_missing(\"$n\"); return 0; }"; done < missing.txt; } > source/missing.c
-    build || { grep -E "rror|undefined" make.log | head -30; tail -10 make.log; exit 1; }
+    build "$@" || { grep -E "rror|undefined" make.log | head -30; tail -10 make.log; exit 1; }
   fi
-  cp pkhex-test-$KIND.nro "$W/"
-done
-ls -l "$W"/*.nro
+  cp pkhex-test-$KIND.nro "$W/"; aarch64-none-elf-nm -n -C pkhex-test-$KIND.elf | gzip -9 > "$W/symbols-$KIND.txt.gz"; cd ..
+}
+one 1-hello "$W/dll-hello" "Test 1: hello"
+one 2-pkhex "$W/dll-pkhex" "Test 2: PKHeX"
+one 3-interpreter "$W/dll-pkhex" "Test 3: PKHeX, slow"
+ls -l "$W"/*.nro "$W"/symbols*
