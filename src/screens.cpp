@@ -523,6 +523,10 @@ std::vector<App::Row> App::settingRows()
     v.push_back({"Names shown in", now, {}, [this] { choose("Names of Pokémon, moves and items", langs, int(u8(LANG)), [this](int i) { setLanguage(Language(u8(i))); saveSettings(); loadBoxes(); }); }});
     v.push_back({"Music", !music ? "Off" : platform::songs() ? num(platform::songs()) + (platform::songs() == 1 ? " song" : " songs") : "Add .mp3 files to the music folder", [this](int) { music = !music; platform::playMusic(music); saveSettings(); }, {}});
     v.push_back({"PKSM's folder", platform::dataFolder(), {}, {}});
+    v.push_back({"Credits", "Everyone whose work is in PKSM-NX", {}, [this] {
+        std::vector<uint8_t> d; readFile(platform::resources() + "credits.txt", d); Report r{4, "Credits", {}}; std::stringstream in(std::string(d.begin(), d.end())); std::string l;
+        while (std::getline(in, l)) { if (l.empty()) r.lines.push_back(""); for (auto& w : wrap(l, 19, false, 930)) r.lines.push_back(w); }
+        if (d.empty()) message = "The credits aren't in this build. They are in the project's README."; else report = std::move(r); }});
     v.push_back({"Version", "0.8.1", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
@@ -530,7 +534,7 @@ void App::drawSettings()
 {
     g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
     g.text("Settings", 32, 34, 28, WHITE, Left, true); tag(s.view->game, MAROON);
-    g.round({140, 100, 1000, 340}, 10, INDIGO); drawRows(settingRows(), {152, 112, 976, 316});
+    g.round({140, 100, 1000, 374}, 10, INDIGO); drawRows(settingRows(), {152, 112, 976, 350});
     hints({{"A", "Choose"}, {"B", "Back"}}, true);
 }
 
@@ -630,12 +634,12 @@ void App::drawReport()
 {
     auto& r = *report; g.rect({0, 0, 1280, 720}, hex(0, 190)); g.rect({0, 652, 1280, 68}, NAVY); g.frame({140, 60, 1000, 580}, 14, 4, WHITE, INDIGO);
     const char* word = r.status == 0 ? "Legal" : r.status == 1 ? "Not legal" : r.status == 3 ? "What would change" : "Couldn't check"; const float w = g.width(word, 19, true) + 40;
-    g.text(r.title, 172, 104, 25, WHITE, Left, true, 880 - w); g.round({1108 - w, 84, w, 40}, 20, r.status == 0 ? hex(0x76c266) : r.status == 1 ? hex(0xf08a7a) : GOLD); g.text(word, 1108 - w / 2, 104, 19, BLACK, Center, true);
+    g.text(r.title, 172, 104, 25, WHITE, Left, true, 880 - w); if (r.status != 4) { g.round({1108 - w, 84, w, 40}, 20, r.status == 0 ? hex(0x76c266) : r.status == 1 ? hex(0xf08a7a) : GOLD); g.text(word, 1108 - w / 2, 104, 19, BLACK, Center, true); }
     const int n = r.lines.size();
-    for (int i = r.at; i < std::min(n, r.at + 13); i++) g.text(r.lines[i], 172, 158 + (i - r.at) * 31, 19, WHITE);
+    for (int i = r.at; i < std::min(n, r.at + 13); i++) { bool head = r.status == 4 && !r.lines[i].empty(); for (char c : r.lines[i]) head &= !(c >= 'a' && c <= 'z'); g.text(r.lines[i], 172, 158 + (i - r.at) * 31, 19, head ? hex(0x8fecfb) : WHITE, Left, head); }
     g.text(n > 13 ? "Lines " + num(r.at + 1) + " to " + num(std::min(n, r.at + 13)) + " of " + num(n) : "By PKHeX's rules, on your computer", 172, 606, 16, PALE);
     if (r.go) pill({820, 578, 288, 48}, r.yes, true, [this] { press(BtnA); });
-    std::vector<std::pair<std::string, std::string>> h; if (r.go) h.push_back({"A", r.yes}); if (n > 13) h.push_back({"LR", "Scroll"}); h.push_back({"B", r.status == 3 ? "Keep it as it was" : "Close"}); hints(h, true);
+    std::vector<std::pair<std::string, std::string>> h; if (r.go) h.push_back({"A", r.yes}); if (n > 13) h.push_back({"LR", "Page"}); h.push_back({"B", r.status == 3 ? "Keep it as it was" : "Close"}); hints(h, true);
 }
 
 // ---- tools

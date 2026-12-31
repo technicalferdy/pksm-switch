@@ -1,0 +1,40 @@
+PKSM-NX is an unofficial Switch version of PKSM. It stands on the work of all these people. None of them made or endorsed this version, so please don't send them its problems.
+
+PKSM AND PKSM-CORE, BY FLAGBREW
+Bernardo Giordano: created PKSM
+piepie62 and Admiral-Fish: PKSM and PKSM-Core
+Pk11 (Epicpkmn11): Gen 3 support and PKSM-Core
+SNBeast: Gen 1 and 2 support
+dsoldier: PKSM's graphics, which these screens are based on
+Subject21_J and everyone who submitted ideas: PKSM's icon
+FlagBrew's translators, contributors and supporters
+github.com/FlagBrew/PKSM
+
+LEGALITY, EVENTS AND GAME DATA
+kwsch and contributors: PKHeX. Its rules, events, move PP, place names and save layouts are used here, and most of PKSM-Core is translated from it. github.com/kwsch/PKHeX
+Archit Date, kwsch, santacrab2 and contributors: Auto Legality Mod, which does the harder part of Make legal. github.com/santacrab2/PKHeX-Plugins
+
+SAVE FORMATS AND ENCRYPTION
+SciresM: memecrypto and Pokémon format research
+Dr Brian Gladman: SHA-1, by way of libsha1
+kokke: tiny-AES
+Niels Möller and the GNU project: mini-gmp
+Melissa O'Neill and contributors: PCG random numbers
+
+SWITCH WORK
+9cs: MonHex, which the Switch build file is adapted from. github.com/9cs/MonHex
+Insektaure: pkHouse, used to check game IDs. github.com/Insektaure/pkHouse
+devkitPro, switchbrew and the libnx authors: the tools that make Switch homebrew possible
+Sam Lantinga and contributors: SDL2
+The Mesa and nouveau projects: graphics drivers used by SDL2
+
+PICTURES, TEXT AND SOUND
+PokeAPI: large Pokémon pictures. github.com/PokeAPI/sprites
+PKHeX: box sprites and balls. Its shiny sprites come from pokesprite by msikma and contributors, and its Legends: Arceus sprites from the National Pokédex Icon Dex by pikafan2000 and contributors
+The Rounded M+ Project Authors: the M PLUS Rounded 1c font
+Sean Barrett and contributors: stb_image and stb_truetype
+David Reid: dr_mp3
+
+Pokémon and its characters, names and pictures belong to Nintendo, Creatures Inc., GAME FREAK inc. and The Pokémon Company. PKSM-NX is not connected with them.
+
+PKSM-NX is free software under the GNU GPL, version 3, and comes with no warranty. The source code and every licence are at github.com/technicalferdy/pksm-switch

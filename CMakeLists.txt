@@ -14,6 +14,8 @@ find_package(SDL2 REQUIRED)
 # Kept apart from romfs/ so the preview never adds anything to the Switch app.
 add_custom_target(romfsdata ALL
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/romfs/fonts ${CMAKE_BINARY_DIR}/run/romfs/fonts
+  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/romfs/credits.txt ${CMAKE_BINARY_DIR}/run/romfs/credits.txt
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/romfs/licenses ${CMAKE_BINARY_DIR}/run/romfs/licenses
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/core/strings ${CMAKE_BINARY_DIR}/run/romfs/i18n
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/core/personals ${CMAKE_BINARY_DIR}/run/romfs/personal)
 file(GLOB APP_SRC src/*.cpp)

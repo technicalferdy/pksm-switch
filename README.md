@@ -83,18 +83,47 @@ Arrows move, Return is A, Esc is B, X and Y are themselves, Q and W are L and R,
 
 ## Credits and licence
 
-GPLv3, see [LICENSE](LICENSE). PKSM-Core adds terms under section 7 of the GPL, stated at the top of its files, and they still apply to it.
+PKSM-NX is free software under the GPLv3, see [LICENSE](LICENSE). PKSM-Core adds terms under section 7 of the GPL, stated at the top of its files, and they still apply to it. The other licences are in [romfs/licenses](romfs/licenses/NOTICES.txt), and are packed into the app. The app shows these credits under Settings.
 
-- **PKSM and PKSM-Core** by FlagBrew. `core/` is PKSM-Core at `d9bca6fcdf` with these fixes, found by comparing it with PKHeX (`tests/compare_pkhex.cpp`) in December 2026:
-  - Scarlet, Violet and Z-A: species numbers from 917 up, gender, hyper training, and species data for regional forms
-  - Legends: Arceus: ball, level met, places and trainer gender positions, ribbons, and its own species data
-  - Sword and Shield: hyper training in stats. Let's Go: species data for forms
-  - Porygon in Sword and Shield, and the abilities and balls of Scarlet, Violet and Z-A
-  The layouts and icon are based on PKSM.
-- **[PKHeX](https://github.com/kwsch/PKHeX)** (GPLv3): the legality rules, the Brilliant Diamond and Shining Pearl save layout, move PP, place names, which forms each game has, the events, and the box sprite naming rules.
-- **[Auto Legality Mod](https://github.com/santacrab2/PKHeX-Plugins)** 26.12.02 (MIT), by Archit Date, santacrab2 and others: an unmodified copy is in `checker/automod`.
-- **[MonHex](https://github.com/9cs/MonHex)** (GPLv3): the Switch Makefile is adapted from it.
-- **[pkHouse](https://github.com/Insektaure/pkHouse)**: used to check game IDs.
-- **M PLUS Rounded 1c** (SIL OFL), and **stb_truetype**, **stb_image** and **dr_mp3** (public domain / MIT).
+**PKSM and PKSM-Core**, by [FlagBrew](https://github.com/FlagBrew)
 
-Pokémon images are not in this repository. The build downloads them from PKHeX and [PokeAPI](https://github.com/PokeAPI/sprites). They belong to Nintendo, Creatures and GAME FREAK, and end up inside the `pksm.nro` you build.
+- [Bernardo Giordano](https://github.com/BernardoGiordano), who created PKSM, with [piepie62](https://github.com/piepie62) and [Admiral-Fish](https://github.com/Admiral-Fish)
+- Pk11 ([Epicpkmn11](https://github.com/Epicpkmn11)) for Gen 3 support, and [SNBeast](https://github.com/SNBeast) for Gen 1 and 2
+- dsoldier for PKSM's graphics, which these screens are based on, and Subject21_J and everyone who submitted ideas for its icon
+- FlagBrew's translators, contributors and supporters. PKSM's own [credits](https://github.com/FlagBrew/PKSM#credits) name many more
+
+`core/` is PKSM-Core at `d9bca6fcdf` with these fixes, found by comparing it with PKHeX (`tests/compare_pkhex.cpp`) in December 2026:
+
+- Scarlet, Violet and Z-A: species numbers from 917 up, gender, hyper training, and species data for regional forms
+- Legends: Arceus: ball, level met, places and trainer gender positions, ribbons, and its own species data
+- Sword and Shield: hyper training in stats. Let's Go: species data for forms
+- Porygon in Sword and Shield, and the abilities and balls of Scarlet, Violet and Z-A
+
+**Legality, events and game data**
+
+- **[PKHeX](https://github.com/kwsch/PKHeX)** (GPLv3) by [kwsch](https://github.com/kwsch) and contributors: the legality rules, the events, the Brilliant Diamond and Shining Pearl save layout, the Legends: Arceus stats, move PP, place names, which forms each game has, and the box sprite naming rules. Most of PKSM-Core is translated from it too
+- **[Auto Legality Mod](https://github.com/santacrab2/PKHeX-Plugins)** 26.12.02 (MIT) by [Archit Date](https://github.com/architdate), kwsch, [santacrab2](https://github.com/santacrab2) and contributors: an unmodified copy is in `checker/automod`
+
+**Inside PKSM-Core**
+
+- **[memecrypto](https://github.com/FlagBrew/memecrypto)** (GPLv3) by [SciresM](https://github.com/SciresM), who also did much of the format research. It includes SHA-1 by Dr Brian Gladman, by way of [libsha1](https://github.com/dottedmag/libsha1), [tiny-AES](https://github.com/kokke/tiny-AES-c) by kokke, and [mini-gmp](https://gmplib.org) by Niels Möller and the GNU project
+- **[PCG](https://github.com/imneme/pcg-cpp)** (MIT or Apache 2.0) by Melissa O'Neill and contributors
+
+**Switch work and libraries**
+
+- **[MonHex](https://github.com/9cs/MonHex)** (GPLv3) by 9cs: the Switch Makefile is adapted from it
+- **[pkHouse](https://github.com/Insektaure/pkHouse)** (GPLv2) by Insektaure: used to check game IDs. None of its code is here
+- **[devkitPro](https://devkitpro.org)** and **[libnx](https://github.com/switchbrew/libnx)** (ISC) by the devkitPro and switchbrew teams
+- **[SDL2](https://libsdl.org)** (zlib) by Sam Lantinga and contributors, with Mesa and nouveau for graphics
+- **[stb_image and stb_truetype](https://github.com/nothings/stb)** (public domain / MIT) by Sean Barrett and contributors
+- **[dr_mp3](https://github.com/mackron/dr_libs)** (public domain / MIT-0) by David Reid
+- **M PLUS Rounded 1c** (SIL OFL) by the Rounded M+ Project Authors
+
+**Pictures**
+
+Pokémon images are not in this repository. The build downloads them, and they end up inside the `pksm.nro` you build:
+
+- Large pictures from [PokeAPI](https://github.com/PokeAPI/sprites)
+- Box sprites and balls from PKHeX. Its shiny sprites come from [pokesprite](https://github.com/msikma/pokesprite) (MIT) by msikma and contributors, and its Legends: Arceus sprites from the [National Pokédex Icon Dex](https://www.deviantart.com/pikafan2000/art/National-Pokedex-Version-Delta-Icon-Dex-824897934) by pikafan2000 and contributors
+
+The Pokémon themselves, their names and their pictures belong to Nintendo, Creatures Inc., GAME FREAK inc. and The Pokémon Company.
