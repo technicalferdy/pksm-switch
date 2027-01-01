@@ -12,6 +12,7 @@ echo "$NEW" > pkhex-app/VERSION
 if tags santacrab2/PKHeX-Plugins | grep -qx "$NEW"; then
   T=$(mktemp -d); git -c advice.detachedHead=false clone -q --depth 1 -b "$NEW" https://github.com/santacrab2/PKHeX-Plugins.git "$T/a"
   git rm -rq checker/automod/PKHeX.Core.AutoMod; cp -R "$T/a/PKHeX.Core.AutoMod" checker/automod/
+  rm -f checker/automod/PKHeX.Core.AutoMod/PKHeX.Core.AutoMod.csproj # built as part of the checker instead
 fi
 ./pkhex-app/build.sh "${1:-/work}" test
 V=$(sed -n 's/.*"PKSM-NX \([0-9.]*\)".*/\1/p' src/app.hpp | head -1); W=${V%.*}.$((${V##*.} + 1))
