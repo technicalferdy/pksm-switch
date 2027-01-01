@@ -12,7 +12,7 @@ int main(int argc, char** argv)
     for (int i = 1; i + 1 < argc; i += 2) { if (std::string(argv[i]) == "--shot") shot = argv[i + 1]; if (std::string(argv[i]) == "--keys") keys = argv[i + 1]; }
     std::deque<std::string> typed; for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--text") typed.push_back(argv[i + 1]);
     if (!platform::init(error)) { platform::exit(); return 1; }
-    crash::start("PKSM-NX 0.10.1");
+    crash::start("PKSM-NX 0.10.2");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) { platform::exit(); return 1; }
     SDL_InitSubSystem(SDL_INIT_AUDIO); // without sound, PKSM just has no music
 #ifdef __SWITCH__
@@ -29,7 +29,7 @@ int main(int argc, char** argv)
         App a;
         if (a.g.init(ren, platform::resources() + "fonts/"))
         {
-            a.g.openArt(platform::resources() + "art.pak");
+            a.art = a.g.openArt(platform::dataFolder() + "art.pak") || a.g.openArt(platform::resources() + "art.pak"); // the releases have no pictures of their own
             i18n::init(pksm::Language::ENG);
             a.loadSettings(); platform::playMusic(a.music); a.saves = platform::listSaves();
             code = 0;

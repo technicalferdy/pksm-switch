@@ -68,7 +68,9 @@ Elsewhere, install .NET 10, put PKHeX 26.12.02 in `checker/pkhex`, and run `dotn
 
 You need a Switch running custom firmware to use the result.
 
-**Ready made:** GitHub builds `pksm.nro` for every version. Download it from this repository's Releases page.
+**Ready made:** GitHub builds `pksm.nro` for every version. Download it from this repository's Releases page, and copy it into the `switch` folder of the SD card.
+
+**Pokémon pictures** aren't included, because they belong to Nintendo and its partners. Without them the app shows initials. To add them, double-click `Get Pokemon Pictures.command` on a Mac, or run `./tools/get_art.sh` elsewhere, and copy `art.pak` into `/switch/pksm` on the SD card. New versions of the app keep using it.
 
 **On a Mac:** double-click `Build for Switch.command`. It walks you through installing [devkitPro](https://devkitpro.org), then makes `pksm.nro`.
 
@@ -116,7 +118,7 @@ PKSM-NX is free software under the GPLv3, see [LICENSE](LICENSE). PKSM-Core adds
 
 **Legality, events and game data**
 
-- **[mono-nx](https://github.com/exelix11/mono-nx)** by exelix11: runs PKHeX on the Switch. Built on [.NET and Mono](https://github.com/dotnet/runtime) (MIT) by the .NET Foundation and contributors, and [ICU](https://icu.unicode.org) by the Unicode Consortium
+- **[mono-nx](https://github.com/exelix11/mono-nx)** (MIT) by [exelix11](https://github.com/exelix11): .NET for the Switch. It is what lets PKHeX run inside this app at all. Parts of it are adapted in `pkhex-app`. Built on [.NET and Mono](https://github.com/dotnet/runtime) (MIT) by the .NET Foundation and contributors, and [ICU](https://icu.unicode.org) by the Unicode Consortium
 - **[PKHeX](https://github.com/kwsch/PKHeX)** (GPLv3) by [kwsch](https://github.com/kwsch) and contributors: the legality rules, the events, the Brilliant Diamond and Shining Pearl save layout, the Legends: Arceus stats, move PP, place names, how a trade is recorded, what Scarlet and Violet can unlock, which forms each game has, and the box sprite naming rules. Most of PKSM-Core is translated from it too
 - **[Auto Legality Mod](https://github.com/santacrab2/PKHeX-Plugins)** 26.12.02 (MIT) by [Archit Date](https://github.com/architdate), kwsch, [santacrab2](https://github.com/santacrab2) and contributors: an unmodified copy is in `checker/automod`
 

@@ -590,13 +590,14 @@ std::vector<App::Row> App::settingRows()
     static const std::vector<std::pair<int, std::string>> langs = {{1, "Japanese"}, {2, "English"}, {3, "French"}, {4, "Italian"}, {5, "German"}, {7, "Spanish"}};
     std::string now = "English"; for (auto& [k, n] : langs) if (k == int(u8(LANG))) now = n;
     v.push_back({"Names shown in", now, {}, [this] { choose("Names of Pokémon, moves and items", langs, int(u8(LANG)), [this](int i) { setLanguage(Language(u8(i))); saveSettings(); loadBoxes(); }); }});
+    if (!art) v.push_back({"Pokémon pictures", "Not added yet", {}, [this] { message = "Copy art.pak into the switch/pksm folder on the SD card, and open PKSM-NX again. The README at github.com/technicalferdy/pksm-switch says where to get it."; }});
     v.push_back({"Music", !music ? "Off" : platform::songs() ? num(platform::songs()) + (platform::songs() == 1 ? " song" : " songs") : "Add .mp3 files to the music folder", [this](int) { music = !music; platform::playMusic(music); saveSettings(); }, {}});
     v.push_back({"PKSM's folder", platform::dataFolder(), {}, {}});
     v.push_back({"Credits", "Everyone whose work is in PKSM-NX", {}, [this] {
         std::vector<uint8_t> d; readFile(platform::resources() + "credits.txt", d); Report r{4, "Credits", {}}; std::stringstream in(std::string(d.begin(), d.end())); std::string l;
         while (std::getline(in, l)) { if (l.empty()) r.lines.push_back(""); for (auto& w : wrap(l, 19, false, 930)) r.lines.push_back(w); }
         if (d.empty()) message = "The credits aren't in this build. They are in the project's README."; else report = std::move(r); }});
-    v.push_back({"Version", "0.10.1", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
+    v.push_back({"Version", "0.10.2", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
 void App::drawSettings()

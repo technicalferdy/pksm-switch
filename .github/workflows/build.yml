@@ -1,5 +1,5 @@
 # Builds pksm.nro. Every push gets one under Actions, and a new version number also gets a release to download.
-# The nro holds Pokémon pictures that belong to Nintendo and its partners: remove the picture steps before making this repository public.
+# The Pokémon pictures belong to Nintendo and its partners, so they are never in it: people add art.pak to the SD card themselves.
 name: Build
 on:
   push:
@@ -20,17 +20,6 @@ jobs:
       - name: Find the version
         id: v
         run: echo "version=$(sed -n 's/.*"PKSM-NX \([0-9.]*\)".*/\1/p' src/app.hpp | head -1)" >> "$GITHUB_OUTPUT"
-      # The pictures are downloaded once and then kept for later builds. They are never part of the repository.
-      - uses: actions/cache@v4
-        with:
-          path: |
-            romfs/art.pak
-            .art-version
-          key: art-${{ hashFiles('tools/get_art.sh', 'tools/pack_art.py', 'tools/forms.txt') }}
-      - name: Get the pictures
-        run: |
-          [ -f romfs/art.pak ] || { apt-get update -qq && apt-get install -y -qq python3-venv python3-pip git; }
-          ./tools/get_art.sh
       - name: Get .NET
         run: |
           curl -sfL https://dot.net/v1/dotnet-install.sh -o /tmp/i.sh
@@ -45,7 +34,7 @@ jobs:
           export DEVKITPRO=/opt/devkitpro PKHEX_NX=/work/engine
           mkdir -p romfs/i18n && for l in fre ger ita jpn spa; do cp -R "core/strings/$l" romfs/i18n/; done
           make -j"$(nproc)" APP_TITLE="PKSM-NX" APP_VERSION="${{ steps.v.outputs.version }}"
-          ls -l pksm.nro
+          ls -l pksm.nro; [ ! -e romfs/art.pak ]
           /opt/devkitpro/devkitA64/bin/aarch64-none-elf-nm -n -C pksm.elf | gzip -9 > symbols.txt.gz # to read the addresses in a crash log
       - uses: actions/upload-artifact@v4
         with:
@@ -60,5 +49,5 @@ jobs:
         run: |
           api="https://api.github.com/repos/$GITHUB_REPOSITORY/releases"; auth="Authorization: Bearer $GH_TOKEN"
           if curl -sf -H "$auth" "$api/tags/$V" > /dev/null; then echo "$V is already out"; exit 0; fi
-          id=$(curl -sf -H "$auth" "$api" -d "{\"tag_name\":\"$V\",\"target_commitish\":\"$GITHUB_SHA\",\"name\":\"PKSM-NX ${V#v}\",\"body\":\"Copy pksm.nro into the switch folder on the SD card.\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          id=$(curl -sf -H "$auth" "$api" -d "{\"tag_name\":\"$V\",\"target_commitish\":\"$GITHUB_SHA\",\"name\":\"PKSM-NX ${V#v}\",\"body\":\"Copy pksm.nro into the switch folder on the SD card. The README says how to add the Pokémon pictures.\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
           for f in pksm.nro symbols.txt.gz; do curl -sf -H "$auth" -H "Content-Type: application/octet-stream" --data-binary @$f "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$f" > /dev/null; done
