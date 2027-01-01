@@ -5,6 +5,7 @@ namespace builtin
 {
     bool made();    // this build has it
     bool there();   // and it can be used now: it needs the memory of a real game, which the Album doesn't give
+    const char* version(); // of PKHeX
     void allow();   // the user wants it again after it failed to start
     std::string ask(const std::string& request, std::string& answer); // "" when it worked. The first time takes a few seconds
     void stop();    // last of all, before the program ends

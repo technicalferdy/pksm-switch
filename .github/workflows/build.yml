@@ -4,7 +4,7 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore: ['*.md', '*.command', 'pkhex-app/managed/**', 'pkhex-app/hello/**', 'pkhex-app/source/**', '.github/workflows/pkhex.yml']
+    paths-ignore: ['*.md', '*.command', 'pkhex-app/managed/**', 'pkhex-app/hello/**', 'pkhex-app/source/**', 'pkhex-app/update.sh', '.github/workflows/pkhex.yml', '.github/workflows/update.yml']
   workflow_dispatch:
 permissions:
   contents: write

@@ -8,6 +8,7 @@ extern "C" { const char* pkhex_start(void); const char* pkhex_ask(const void*, i
 // Exists only while the checker starts. Still there the next time PKSM opens means that starting it ended the program.
 static const char* FLAG = "sdmc:/switch/pksm/checker-starting"; static bool running = false, broken = false;
 bool builtin::made() { return true; }
+const char* builtin::version() { return PKHEX_VERSION; }
 bool builtin::there()
 {
     static const bool failed = access(FLAG, F_OK) == 0; static bool first = true; if (first) { first = false; broken = failed; }
@@ -17,6 +18,7 @@ void builtin::allow() { there(); remove(FLAG); broken = false; }
 std::string builtin::ask(const std::string& request, std::string& answer)
 {
     if (!there()) return "The built-in checker can't run here.";
+    appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad); // what games use while loading: the processor runs faster, and the picture is standing still anyway
     chdir("romfs:/"); const char* e = nullptr; // .NET looks for its files there
     if (!running)
     {
@@ -25,12 +27,13 @@ std::string builtin::ask(const std::string& request, std::string& answer)
         remove(FLAG); crash::step(e ? e : "checker: started");
     }
     const void* d = nullptr; int n = 0; if (!e) e = pkhex_ask(request.data(), int(request.size()), &d, &n);
-    chdir("sdmc:/"); if (!e) { answer.assign(static_cast<const char*>(d), n); return ""; }
+    chdir("sdmc:/"); appletSetCpuBoostMode(ApmCpuBoostMode_Normal); if (!e) { answer.assign(static_cast<const char*>(d), n); return ""; }
     crash::step(e); return std::string("The built-in checker had a problem. ") + e;
 }
 void builtin::stop() { if (running) pkhex_stop(); running = false; }
 #else
 bool builtin::made() { return false; }
+const char* builtin::version() { return ""; }
 bool builtin::there() { return false; }
 void builtin::allow() {}
 std::string builtin::ask(const std::string&, std::string&) { return "This build has no checker of its own."; }

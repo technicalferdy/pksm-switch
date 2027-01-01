@@ -1,16 +1,12 @@
 #!/bin/bash
 # Compiles PKHeX ahead of time for the Switch with mono-nx (github.com/exelix11/mono-nx). Runs on GitHub: see .github/workflows/pkhex.yml.
-# Usage: build.sh <folder to work in>         makes the test apps there
+# Usage: build.sh <folder to work in> test    only tests PKHeX on this computer, with the rules of the version in VERSION
+#        build.sh <folder to work in>         makes the test apps there
 #        build.sh <folder to work in> engine  makes what PKSM-NX needs to have PKHeX built in: engine/ (for the Makefile's PKHEX_NX) and romfs/pkhex
 set -eo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); W=$(mkdir -p "$1" && cd "$1" && pwd); cd "$W"
-PKHEX=${PKHEX:-26.12.02}; MONO=285b277
+PKHEX=${PKHEX:-$(cat "$HERE/VERSION")}; MONO=285b277
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DEVKITPRO=/opt/devkitpro
-git clone -q https://github.com/exelix11/mono-nx.git mono-nx && git -C mono-nx checkout -q $MONO
-curl -sfL "$(curl -sf https://api.github.com/repos/exelix11/mono-nx/releases | python3 -c 'import json,sys; print([a["browser_download_url"] for r in json.load(sys.stdin) for a in r["assets"] if "sdk" in a["name"].lower()][0])')" -o sdk.zip
-(cd mono-nx && python3 -m zipfile -e ../sdk.zip . && chmod -R u+x dotnet_runtime/artifacts/bin/mono/linux.x64.Debug); rm sdk.zip
-cd mono-nx && export MONO_NX_ROOT=$PWD/dotnet_runtime ICU_NX_INSTALL_DIR=$PWD/icu/libnx && cd ..
-
 mkdir -p app && cp -R "$HERE/managed" "$HERE/../checker" "$HERE/Net9.cs" app/ && git clone -q --depth 1 -b "$PKHEX" https://github.com/kwsch/PKHeX.git app/PKHeX
 sed -i 's/net10\.0/net9.0/' app/PKHeX/PKHeX.Core/PKHeX.Core.csproj # the Switch runtime is .NET 9
 cp "$HERE/Net9.cs" app/PKHeX/PKHeX.Core/
@@ -19,6 +15,12 @@ dotnet build -c Release app/managed/program.csproj -v q 2>&1 | grep -E "error|Wa
 echo "== The same test on this computer"
 dotnet app/managed/bin/Release/net9.0/program.dll | tee pc-result.txt
 
+[ "$2" = test ] && exit 0
+
+git clone -q https://github.com/exelix11/mono-nx.git mono-nx && git -C mono-nx checkout -q $MONO
+curl -sfL "$(curl -sf https://api.github.com/repos/exelix11/mono-nx/releases | python3 -c 'import json,sys; print([a["browser_download_url"] for r in json.load(sys.stdin) for a in r["assets"] if "sdk" in a["name"].lower()][0])')" -o sdk.zip
+(cd mono-nx && python3 -m zipfile -e ../sdk.zip . && chmod -R u+x dotnet_runtime/artifacts/bin/mono/linux.x64.Debug); rm sdk.zip
+cd mono-nx && export MONO_NX_ROOT=$PWD/dotnet_runtime ICU_NX_INSTALL_DIR=$PWD/icu/libnx && cd ..
 R=$MONO_NX_ROOT; X=$R/src/mono/System.Private.CoreLib/src/ILLink; export PATH=$PATH:$DEVKITPRO/devkitA64/bin
 trim() { # folder of the program, folder for the result, more programs to keep whole
   local from=$1 to=$2; shift 2; local keep=(); for a in "$@"; do keep+=(-a "$from/$a"); done
@@ -78,5 +80,4 @@ one() { # kind, trimmed dlls, title
   cp pkhex-test-$KIND.nro "$W/"; aarch64-none-elf-nm -n -C pkhex-test-$KIND.elf | gzip -9 > "$W/symbols-$KIND.txt.gz"; cd ..
 }
 one 4-interpreter "$W/dll-pkhex" "PKHeX test 4"
-one 4-compiled "$W/dll-pkhex" "PKHeX test 4 (compiled)"
 ls -l "$W"/*.nro "$W"/symbols*

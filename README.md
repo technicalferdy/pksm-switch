@@ -56,7 +56,7 @@ Left out from the 3DS version: QR codes (the Switch has no camera), GPSS sharing
 
 ## Legality checker
 
-PKHeX itself runs inside the app, with mono-nx, so no computer is needed. The first check after opening PKSM-NX takes a few seconds longer. It needs the memory of a real game: open the Homebrew Menu by holding R while you start a game, not from the Album.
+PKHeX itself runs inside the app, with mono-nx, so no computer is needed. The first check after opening PKSM-NX takes a few seconds longer. GitHub looks for a new PKHeX every day, and when one passes the tests it makes a new PKSM-NX with it on the Releases page. Games that PKSM-Core doesn't know yet still need work by hand. It needs the memory of a real game: open the Homebrew Menu by holding R while you start a game, not from the Album.
 
 A computer on the same Wi-Fi can do it instead, which is also how versions without PKHeX inside work. Choose that in Settings. On a Mac, double-click `Legality Checker.command` and leave its window open. PKSM finds it by itself, or you can type its address in Settings. It answers only devices on the home network, and Pokémon never leave it.
 
