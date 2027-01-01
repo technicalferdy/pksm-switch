@@ -36,12 +36,12 @@ Keep a backup from a save manager such as JKSV too. Going online with edited Pok
 - Settings: restoring backups, names in six languages, and music from .mp3 files in `/switch/pksm/music`
 - Controller and touch
 
-Writing has worked on a real Violet save. Every other game still needs someone to try it on a console, so keep a backup from your save manager too.
+Writing has worked on a console with real Violet and Shining Pearl saves. Every other game still needs someone to try it on a console, so keep a backup from your save manager too.
 
 | Games | Tested with |
 | --- | --- |
 | Scarlet, Violet | A real Violet save, read and written on a Switch |
-| Brilliant Diamond, Shining Pearl | A real Brilliant Diamond save on a computer. Thousands of random edits come out the same as in PKHeX. Not yet written on a Switch |
+| Brilliant Diamond, Shining Pearl | A real Shining Pearl save, read and written on a Switch. A real Brilliant Diamond save on a computer, where thousands of random edits come out the same as in PKHeX |
 | FireRed, LeafGreen, Sword, Shield, Legends: Arceus, Legends: Z-A, Let's Go | Made-up saves |
 | Older saves as files: Black, Black 2, X, Omega Ruby, Sun, Ultra Sun | Made-up saves |
 | Other Gen 3, 4, 5, 6 and 7 saves as files | Not tested |
