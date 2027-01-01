@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <unistd.h>
 
 static SDL_Color sc(Col c) { return {c.r, c.g, c.b, c.a}; }
 static Col mix(Col a, Col b, float t) { t = std::clamp(t, 0.f, 1.f); auto m = [t](int x, int y) { return uint8_t(x + (y - x) * t); }; return {m(a.r, b.r), m(a.g, b.g), m(a.b, b.b), m(a.a, b.a)}; }
@@ -43,7 +44,7 @@ void Gfx::close()
 {
     for (auto& [k, t] : cache) if (t.t) SDL_DestroyTexture(t.t);
     for (auto* m : {&pics, &added}) { for (auto& [k, t] : *m) if (t.t) SDL_DestroyTexture(t.t); m->clear(); }
-    cache.clear(); order.clear(); index.clear(); if (art) { fclose(art); art = nullptr; }
+    cache.clear(); order.clear(); index.clear(); stored.clear(); for (FILE** f : {&art, &store1, &store2}) if (*f) { fclose(*f); *f = nullptr; }
 }
 void Gfx::begin()
 {
@@ -124,6 +125,38 @@ bool Gfx::openArt(const std::string& file)
     }
     return true;
 }
+void Gfx::openStore(const std::string& path)
+{
+    auto open = [&](const char* end, long& size) { FILE* f = fopen((path + end).c_str(), "r+b"); if (!f) f = fopen((path + end).c_str(), "w+b"); size = 0; if (f) { fseek(f, 0, SEEK_END); size = ftell(f); } return f; };
+    long a = 0, b = 0; store1 = open(".dat", a); store2 = open(".idx", b); if (!store1 || !store2) return;
+    std::vector<char> t(b / 32 * 32); rewind(store2); if (fread(t.data(), 1, t.size(), store2) != t.size()) t.clear();
+    size_t good = 0; // lines after a cut-off one, or about pictures that never arrived, are written over
+    for (; good < t.size(); good += 32)
+    {
+        uint32_t v[2]; std::memcpy(v, &t[good + 24], 8); if (!v[1] || uint64_t(v[0]) + v[1] > uint64_t(a)) break;
+        stored[std::string(&t[good], strnlen(&t[good], 24))] = {v[0], v[1]}; storeEnd = std::max(storeEnd, v[0] + v[1]);
+    }
+    if (long(good) != b && ftruncate(fileno(store2), good) != 0) { fclose(store2); store2 = nullptr; return; }
+    fseek(store2, long(good), SEEK_SET);
+}
+bool Gfx::store(const std::vector<std::string>& names, const std::vector<uint8_t>& d, const std::string& prefix)
+{
+    if (!store1 || !store2 || fseek(store1, storeEnd, SEEK_SET) != 0 || fwrite(d.data(), 1, d.size(), store1) != d.size()) return false;
+    for (auto& n : names)
+    {
+        const std::string k = prefix + n; if (k.size() > 23) continue;
+        char l[32] = {}; const uint32_t v[2] = {storeEnd, uint32_t(d.size())}; std::memcpy(l, k.data(), k.size()); std::memcpy(l + 24, v, 8);
+        lines.insert(lines.end(), l, l + 32); stored[k] = {v[0], v[1]};
+    }
+    storeEnd += uint32_t(d.size()); return true;
+}
+bool Gfx::settle() // the pictures first, and only then the lines about them
+{
+    if (!store1 || !store2 || fflush(store1) != 0) return false;
+    const bool ok = fwrite(lines.data(), 1, lines.size(), store2) == lines.size() && fflush(store2) == 0; lines.clear();
+    if (!ok || SDL_GetTicks() - settled < 5000) return ok;
+    settled = SDL_GetTicks(); return fsync(fileno(store1)) == 0 && fsync(fileno(store2)) == 0; // now and then, safe against a flat battery too
+}
 Gfx::Pic Gfx::picture(const std::vector<uint8_t>& d)
 {
     Pic p{nullptr, 0, 0, 0}; int c;
@@ -142,10 +175,11 @@ bool Gfx::image(const std::string& name, Rect b, float maxZoom)
     auto it = added.find(name); const bool own = it != added.end(); if (!own) it = pics.find(name);
     if (!own && it == pics.end())
     {
-        auto e = index.find(name); if (e == index.end() || e->second.second > 0x400000) return false;
+        auto e = index.find(name); FILE* f = art; if (e == index.end()) { e = stored.find(name); f = store1; if (e == stored.end()) return false; }
+        if (!f || e->second.second > 0x400000) return false;
         Pic p{nullptr, 0, 0, 0};
         std::vector<uint8_t> d(e->second.second);
-        if (fseek(art, e->second.first, SEEK_SET) == 0 && fread(d.data(), 1, d.size(), art) == d.size()) p = picture(d);
+        if (fseek(f, e->second.first, SEEK_SET) == 0 && fread(d.data(), 1, d.size(), f) == d.size()) p = picture(d);
         if (pics.size() >= 160)
         {
             auto old = std::min_element(pics.begin(), pics.end(), [](auto& x, auto& y) { return x.second.used < y.second.used; });

@@ -13,6 +13,8 @@ bool platform::gameIcon(const SaveEntry&, std::vector<uint8_t>&) { return false;
 bool platform::network() { return true; }
 uint32_t platform::address() { return htonl(INADDR_LOOPBACK); }
 std::vector<uint32_t> platform::broadcasts() { return {htonl(INADDR_LOOPBACK), htonl(INADDR_BROADCAST)}; }
+void platform::inBackground(int) {}
+void platform::keepAwake(bool) {}
 void platform::holdHome(bool) {}
 std::string platform::dataFolder() { return "data/"; }
 bool platform::askText(const std::string&, std::string&, int, bool) { return false; }

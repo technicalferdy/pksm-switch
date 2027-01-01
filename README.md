@@ -14,7 +14,7 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.10)
+## What works (0.11)
 
 - Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
 - Each game's HOME Menu icon, or your own picture from `/switch/pksm/icons`, named after the save, such as `Black 2.png`
@@ -70,13 +70,14 @@ You need a Switch running custom firmware to use the result.
 
 **Ready made:** GitHub builds `pksm.nro` for every version. Download it from this repository's Releases page, and copy it into the `switch` folder of the SD card.
 
-**Pokémon pictures** aren't included, because they belong to Nintendo and its partners. Without them the app shows initials. To add them, double-click `Get Pokemon Pictures.command` on a Mac, or run `./tools/get_art.sh` elsewhere, and copy `art.pak` into `/switch/pksm` on the SD card. New versions of the app keep using it.
+**Pokémon pictures** aren't included, because they belong to Nintendo and its partners. The first time it opens, PKSM-NX offers to download them over Wi-Fi: about 375 MB, once, straight from PokeAPI and PKHeX on GitHub. They take about 62 MB on the SD card. You can use the app meanwhile, and pause or restart the download in Settings. New versions of the app keep using them. Until they are there, the app shows initials.
+
+The app knows each picture by the name git gives its contents, and keeps nothing that doesn't match, even if the console can't check GitHub's certificate. Without Wi-Fi on the Switch, make `art.pak` on a computer instead: double-click `Get Pokemon Pictures.command` on a Mac, or run `./tools/get_art.sh` elsewhere, and copy it into `/switch/pksm` on the SD card.
 
 **On a Mac:** double-click `Build for Switch.command`. It walks you through installing [devkitPro](https://devkitpro.org), then makes `pksm.nro`.
 
-**Anywhere else:** install devkitPro with the `switch-dev` and `switch-sdl2` packages, then:
+**Anywhere else:** install devkitPro with the `switch-dev`, `switch-sdl2` and `switch-curl` packages, then:
 
-    ./tools/get_art.sh   # optional: Pokémon artwork, about 400 MB to download
     make
 
 Copy `pksm.nro` into the `switch` folder on the SD card, and open it from the Homebrew Menu.
@@ -138,7 +139,8 @@ PKSM-NX is free software under the GPLv3, see [LICENSE](LICENSE). PKSM-Core adds
 - **[pkHouse](https://github.com/Insektaure/pkHouse)** (GPLv2) by Insektaure: used to check game IDs. None of its code is here
 - **[devkitPro](https://devkitpro.org)** and **[libnx](https://github.com/switchbrew/libnx)** (ISC) by the devkitPro and switchbrew teams
 - **[SDL2](https://libsdl.org)** (zlib) by Sam Lantinga and contributors, with Mesa and nouveau for graphics
-- **[stb_image and stb_truetype](https://github.com/nothings/stb)** (public domain / MIT) by Sean Barrett and contributors
+- **[curl](https://curl.se)** (curl licence) by Daniel Stenberg and contributors, for downloading the pictures, with [zlib](https://zlib.net) by Jean-loup Gailly and Mark Adler
+- **[stb_image, stb_image_write and stb_truetype](https://github.com/nothings/stb)** (public domain / MIT) by Sean Barrett and contributors
 - **[dr_mp3](https://github.com/mackron/dr_libs)** (public domain / MIT-0) by David Reid
 - **M PLUS Rounded 1c** (SIL OFL) by the Rounded M+ Project Authors
 

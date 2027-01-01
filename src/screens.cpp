@@ -2,6 +2,7 @@
 #include "app.hpp"
 #include "builtin.hpp"
 #include "details.hpp"
+#include "pictures.hpp"
 #include "pkx/PB7.hpp"
 #include "pkx/PK3.hpp"
 #include "pkx/PK8.hpp"
@@ -590,14 +591,18 @@ std::vector<App::Row> App::settingRows()
     static const std::vector<std::pair<int, std::string>> langs = {{1, "Japanese"}, {2, "English"}, {3, "French"}, {4, "Italian"}, {5, "German"}, {7, "Spanish"}};
     std::string now = "English"; for (auto& [k, n] : langs) if (k == int(u8(LANG))) now = n;
     v.push_back({"Names shown in", now, {}, [this] { choose("Names of Pokémon, moves and items", langs, int(u8(LANG)), [this](int i) { setLanguage(Language(u8(i))); saveSettings(); loadBoxes(); }); }});
-    if (!art) v.push_back({"Pokémon pictures", "Not added yet", {}, [this] { message = "Copy art.pak into the switch/pksm folder on the SD card, and open PKSM-NX again. The README at github.com/technicalferdy/pksm-switch says where to get it."; }});
+    if (!art) v.push_back({"Pokémon pictures", pictures::state(), {}, [this] {
+        if (!pictures::possible()) { message = "Copy art.pak into the switch/pksm folder on the SD card, and open PKSM-NX again. The README at github.com/technicalferdy/pksm-switch says where to get it."; return; }
+        if (pictures::running()) { pictures::stop(); wantPictures = "no"; saveSettings(); message = "The download is paused. What it has so far is kept."; return; }
+        if (pictures::have() >= pictures::all()) { message = "You have them all. They are in " + platform::dataFolder() + "pictures.dat."; return; }
+        getPictures(); }});
     v.push_back({"Music", !music ? "Off" : platform::songs() ? num(platform::songs()) + (platform::songs() == 1 ? " song" : " songs") : "Add .mp3 files to the music folder", [this](int) { music = !music; platform::playMusic(music); saveSettings(); }, {}});
     v.push_back({"PKSM's folder", platform::dataFolder(), {}, {}});
     v.push_back({"Credits", "Everyone whose work is in PKSM-NX", {}, [this] {
         std::vector<uint8_t> d; readFile(platform::resources() + "credits.txt", d); Report r{4, "Credits", {}}; std::stringstream in(std::string(d.begin(), d.end())); std::string l;
         while (std::getline(in, l)) { if (l.empty()) r.lines.push_back(""); for (auto& w : wrap(l, 19, false, 930)) r.lines.push_back(w); }
         if (d.empty()) message = "The credits aren't in this build. They are in the project's README."; else report = std::move(r); }});
-    v.push_back({"Version", "0.10.3", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
+    v.push_back({"Version", "0.11.0", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
 void App::drawSettings()
@@ -625,13 +630,27 @@ void App::loadSettings()
         if (k == "checker") { for (char c : v) if (checker.size() < 15 && (isdigit((unsigned char)c) || c == '.')) checker += c; }
         if (k == "bank" && !v.empty() && v.find('/') == std::string::npos) s.bankName = v;
         if (k == "checks") legality::computer = v == "computer";
+        if (k == "pictures") wantPictures = v;
         if (k == "music") music = v != "off";
         if (k == "names" && v.size() == 1 && strchr("1234577", v[0])) setLanguage(Language(u8(v[0] - '0')));
     }
 }
+void App::getPictures()
+{
+    wantPictures = "yes"; saveSettings(); if (const std::string e = pictures::start(); !e.empty()) message = e;
+}
+void App::offerPictures()
+{
+    if (art || !pictures::possible() || pictures::have() >= pictures::all() || wantPictures == "no") return;
+    if (wantPictures == "yes") { pictures::start(); return; } // without a word when there is no Wi-Fi today
+    choose("Get the Pokémon pictures?", {{1, "Download them now"}, {0, "Not now"}}, 1, [this](int i) {
+        if (i) { getPictures(); if (message.empty()) message = "About 375 MB is downloaded over Wi-Fi, once, straight from PokeAPI and PKHeX on GitHub. It takes a few minutes. You can use PKSM meanwhile."; }
+        else { wantPictures = "no"; saveSettings(); message = "You can get them later in Settings. Until then, Pokémon are shown by their first letters."; } });
+}
+std::string App::picturesNote() { return pictures::running() ? "Pictures: " + num(pictures::have() * 100 / std::max(1, pictures::all())) + "%" : ""; }
 void App::saveSettings()
 {
-    const std::string t = "checker=" + checker + "\nchecks=" + (legality::computer ? "computer" : "switch") + "\nbank=" + s.bankName + "\nmusic=" + (music ? "on" : "off") + "\nnames=" + num(int(u8(LANG))) + "\n";
+    const std::string t = "checker=" + checker + "\nchecks=" + (legality::computer ? "computer" : "switch") + "\npictures=" + wantPictures + "\nbank=" + s.bankName + "\nmusic=" + (music ? "on" : "off") + "\nnames=" + num(int(u8(LANG))) + "\n";
     if (!writeFile(platform::dataFolder() + "settings.txt", {t.begin(), t.end()})) message = "Your settings could not be saved to the SD card.";
 }
 void App::checkOne(const PKX& p)

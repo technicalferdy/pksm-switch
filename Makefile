@@ -41,7 +41,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	pksm
 APP_TITLE	:=	PKSM-NX
 APP_AUTHOR	:=	Unofficial port of FlagBrew PKSM
-APP_VERSION	:=	0.10.3
+APP_VERSION	:=	0.11.0
 BUILD		:=	build
 PKSMCORE	:=	core
 SOURCES		:=	src \
@@ -75,6 +75,12 @@ ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
 LIBS	:= $(shell $(PKGCONF) --libs --static $(SDL_PKGS)) -lnx
+
+# The Pokemon pictures, downloaded by the app itself. Without switch-curl, they come from art.pak.
+ifeq ($(shell $(PKGCONF) --exists libcurl zlib && echo yes),yes)
+CFLAGS	+=	-DWITH_CURL $(shell $(PKGCONF) --cflags libcurl zlib)
+LIBS	:=	$(shell $(PKGCONF) --libs --static libcurl zlib) $(LIBS)
+endif
 
 # PKHeX inside the app: the folder that "pkhex-app/build.sh <folder> engine" makes. Without it, PKSM asks a computer instead.
 ifneq ($(strip $(PKHEX_NX)),)

@@ -88,6 +88,13 @@ std::vector<uint32_t> platform::broadcasts()
     // The usual home network shares the first three numbers, so its last address is .255.
     return {htonl(INADDR_BROADCAST), uint32_t(gethostid()) | htonl(0xFF)};
 }
+void platform::inBackground(int worker)
+{
+    u64 cores = 0; svcGetInfo(&cores, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0); const s32 core = 1 + worker % 2; // drawing is on core 0
+    if (cores & BIT(core)) svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, BIT(core));
+    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x30);
+}
+void platform::keepAwake(bool on) { appletSetMediaPlaybackState(on); }
 void platform::holdHome(bool on) { if (on) appletBeginBlockingHomeButton(0); else appletEndBlockingHomeButton(); }
 std::string platform::dataFolder() { return "sdmc:/switch/pksm/"; }
 bool platform::askText(const std::string& title, std::string& text, int maxLength, bool numbers)

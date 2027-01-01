@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include "builtin.hpp"
 #include "crash.hpp"
+#include "pictures.hpp"
 #include <SDL.h>
 #ifdef __SWITCH__
 #include <switch.h>
@@ -12,7 +13,7 @@ int main(int argc, char** argv)
     for (int i = 1; i + 1 < argc; i += 2) { if (std::string(argv[i]) == "--shot") shot = argv[i + 1]; if (std::string(argv[i]) == "--keys") keys = argv[i + 1]; }
     std::deque<std::string> typed; for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--text") typed.push_back(argv[i + 1]);
     if (!platform::init(error)) { platform::exit(); return 1; }
-    crash::start("PKSM-NX 0.10.3");
+    crash::start("PKSM-NX 0.11.0");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) { platform::exit(); return 1; }
     SDL_InitSubSystem(SDL_INIT_AUDIO); // without sound, PKSM just has no music
 #ifdef __SWITCH__
@@ -29,9 +30,11 @@ int main(int argc, char** argv)
         App a;
         if (a.g.init(ren, platform::resources() + "fonts/"))
         {
-            a.art = a.g.openArt(platform::dataFolder() + "art.pak") || a.g.openArt(platform::resources() + "art.pak"); // the releases have no pictures of their own
+            a.art = a.g.openArt(platform::dataFolder() + "art.pak") || a.g.openArt(platform::resources() + "art.pak"); // a whole set, if someone made one. Otherwise PKSM downloads them
             i18n::init(pksm::Language::ENG);
+            if (!a.art) pictures::open(a.g, platform::resources() + "pictures.txt", platform::dataFolder());
             a.loadSettings(); platform::playMusic(a.music); a.saves = platform::listSaves();
+            a.offerPictures();
             code = 0;
             if (!shot.empty())
             {
@@ -75,7 +78,8 @@ int main(int argc, char** argv)
                 if (!appletMainLoop()) break;
 #endif
                 if (uint32_t b = platform::buttons()) a.press(b);
-                a.pump(); a.draw(); SDL_RenderPresent(ren);
+                a.pump(); pictures::pump(); if (const auto n = pictures::news(); !n.empty()) a.say(n);
+                a.draw(); SDL_RenderPresent(ren);
                 if (a.later) // the "Saving" message is on screen now
                 {
                     auto f = std::move(a.later); platform::holdHome(true);
@@ -85,7 +89,7 @@ int main(int argc, char** argv)
             }
         }
         crash::step("closing: music"); platform::stopMusic();
-        crash::step("closing: pictures"); a.g.close();
+        crash::step("closing: pictures"); pictures::stop(); a.g.close();
         crash::step("closing: save");
     }
     if (ren) { crash::step("closing: drawing"); SDL_DestroyRenderer(ren); }

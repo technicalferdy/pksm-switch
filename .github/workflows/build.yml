@@ -1,5 +1,5 @@
 # Builds pksm.nro. Every push gets one under Actions, and a new version number also gets a release to download.
-# The Pokémon pictures belong to Nintendo and its partners, so they are never in it: people add art.pak to the SD card themselves.
+# The Pokémon pictures belong to Nintendo and its partners, so they are never in it: the app downloads them on the console.
 name: Build
 on:
   push:
@@ -49,5 +49,5 @@ jobs:
         run: |
           api="https://api.github.com/repos/$GITHUB_REPOSITORY/releases"; auth="Authorization: Bearer $GH_TOKEN"
           if curl -sf -H "$auth" "$api/tags/$V" > /dev/null; then echo "$V is already out"; exit 0; fi
-          id=$(curl -sf -H "$auth" "$api" -d "{\"tag_name\":\"$V\",\"target_commitish\":\"$GITHUB_SHA\",\"name\":\"PKSM-NX ${V#v}\",\"body\":\"Copy pksm.nro into the switch folder on the SD card. The README says how to add the Pokémon pictures.\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          id=$(curl -sf -H "$auth" "$api" -d "{\"tag_name\":\"$V\",\"target_commitish\":\"$GITHUB_SHA\",\"name\":\"PKSM-NX ${V#v}\",\"body\":\"Copy pksm.nro into the switch folder on the SD card. The first time it opens, it offers to download the Pokémon pictures over Wi-Fi.\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
           for f in pksm.nro symbols.txt.gz; do curl -sf -H "$auth" -H "Content-Type: application/octet-stream" --data-binary @$f "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$f" > /dev/null; done

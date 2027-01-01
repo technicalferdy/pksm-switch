@@ -33,6 +33,11 @@ public:
     // Artwork from art.pak. Fits it inside the box, centred; false if there is no such picture.
     bool image(const std::string& name, Rect box, float maxZoom = 9);
     bool openArt(const std::string& file);
+    // The pictures PKSM downloaded itself: one file of pictures and one that says where each is, both only ever added to.
+    void openStore(const std::string& path);
+    bool has(const std::string& name) const { return index.count(name) || stored.count(name); }
+    bool store(const std::vector<std::string>& names, const std::vector<uint8_t>& file, const std::string& prefix); // one picture, under every name
+    bool settle(); // what was stored is really on the card
     bool add(const std::string& name, const std::vector<uint8_t>& file); // a picture from somewhere else, such as a game's icon. Kept until PKSM closes
     float width(const std::string&, float size, bool bold);
 
@@ -42,7 +47,8 @@ private:
     struct Pic { SDL_Texture* t; int w, h; uint64_t used; };
     Pic picture(const std::vector<uint8_t>& file);
     std::map<std::string, Pic> added;
-    FILE* art = nullptr;
+    FILE *art = nullptr, *store1 = nullptr, *store2 = nullptr; uint32_t storeEnd = 0, settled = 0; std::vector<char> lines;
+    std::map<std::string, std::pair<uint32_t, uint32_t>> stored;
     std::map<std::string, std::pair<uint32_t, uint32_t>> index;
     std::map<std::string, Pic> pics;
     uint64_t tick = 0;
