@@ -4,14 +4,15 @@
     <TargetFramework>net9.0</TargetFramework>
     <LangVersion>14</LangVersion>
     <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <SupportedPlatform Include="libnx" />
+    <Compile Include="../checker/Engine.cs;../checker/Fixer.cs;../Net9.cs" />
+    <Compile Include="../checker/automod/PKHeX.Core.AutoMod/**/*.cs" />
+    <EmbeddedResource Include="../checker/automod/PKHeX.Core.AutoMod/**/*.txt;../checker/automod/PKHeX.Core.AutoMod/**/*.json" />
     <ProjectReference Include="../PKHeX/PKHeX.Core/PKHeX.Core.csproj" />
   </ItemGroup>
 </Project>

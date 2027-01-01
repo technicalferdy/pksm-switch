@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compiles PKHeX ahead of time for the Switch with mono-nx (github.com/exelix11/mono-nx). Runs on GitHub: see .github/workflows/pkhex.yml.
-# Usage: build.sh <folder to work in>. Leaves three test apps there, and the names of their functions for reading a crash.
+# Usage: build.sh <folder to work in>. Leaves the test app there, and the names of their functions for reading a crash.
 set -eo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); W=$(mkdir -p "$1" && cd "$1" && pwd); cd "$W"
 PKHEX=${PKHEX:-26.12.02}; MONO=285b277
@@ -10,7 +10,7 @@ curl -sfL "$(curl -sf https://api.github.com/repos/exelix11/mono-nx/releases | p
 (cd mono-nx && python3 -m zipfile -e ../sdk.zip . && chmod -R u+x dotnet_runtime/artifacts/bin/mono/linux.x64.Debug); rm sdk.zip
 cd mono-nx && export MONO_NX_ROOT=$PWD/dotnet_runtime ICU_NX_INSTALL_DIR=$PWD/icu/libnx && cd ..
 
-mkdir -p app && cp -R "$HERE/managed" app/ && git clone -q --depth 1 -b "$PKHEX" https://github.com/kwsch/PKHeX.git app/PKHeX
+mkdir -p app && cp -R "$HERE/managed" "$HERE/../checker" "$HERE/Net9.cs" app/ && git clone -q --depth 1 -b "$PKHEX" https://github.com/kwsch/PKHeX.git app/PKHeX
 sed -i 's/net10\.0/net9.0/' app/PKHeX/PKHeX.Core/PKHeX.Core.csproj # the Switch runtime is .NET 9
 cp "$HERE/Net9.cs" app/PKHeX/PKHeX.Core/
 echo "== Building PKHeX $PKHEX"
@@ -38,7 +38,7 @@ sed -i 's|return(void \*)console_update;|&\n    PK(pk_save) PK(pk_wait) PK(pk_ki
 
 one() { # kind, trimmed dlls, title
   local KIND=$1 DLL=$2 DIR=aot DEF="$FLAG -DKIND='\"$1\"'" EXTRA=(); echo "== For the Switch: $KIND"
-  [ $KIND = 3-interpreter ] && { DIR=interpreter; DEF="$DEF -DPK_INTERP"; EXTRA=(ROMFS=romfs MONO_NX_USE_CIMGUI=0 MONO_NX_USE_SDL2=0); }
+  [ $KIND = 4-interpreter ] && { DIR=interpreter; DEF="$DEF -DPK_INTERP"; EXTRA=(ROMFS=romfs MONO_NX_USE_CIMGUI=0 MONO_NX_USE_SDL2=0); }
   cd $DIR; rm -rf build output romfs managed; mkdir -p output romfs; cp "$DLL"/*.dll output/; cp output/*.dll "$ICU_NX_INSTALL_DIR/share/icu/77.1/icudt77l.dat" romfs/; cp "$W/config.ini" romfs/aot_config.ini
   rm -f source/*.c source/mono_symbols.h; cp "$HERE"/source/*.c source/; : > mono_aot.log
   if [ $DIR = aot ]; then
@@ -61,7 +61,6 @@ one() { # kind, trimmed dlls, title
   fi
   cp pkhex-test-$KIND.nro "$W/"; aarch64-none-elf-nm -n -C pkhex-test-$KIND.elf | gzip -9 > "$W/symbols-$KIND.txt.gz"; cd ..
 }
-one 1-hello "$W/dll-hello" "Test 1: hello"
-one 2-pkhex "$W/dll-pkhex" "Test 2: PKHeX"
-one 3-interpreter "$W/dll-pkhex" "Test 3: PKHeX, slow"
+one 4-interpreter "$W/dll-pkhex" "PKHeX test 4"
+one 4-compiled "$W/dll-pkhex" "PKHeX test 4 (compiled)"
 ls -l "$W"/*.nro "$W"/symbols*

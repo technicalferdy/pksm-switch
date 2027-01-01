@@ -3,7 +3,7 @@ name: PKHeX test
 on:
   push:
     branches: [main]
-    paths: ['pkhex-app/**', '.github/workflows/pkhex.yml']
+    paths: ['pkhex-app/**', 'checker/**', '.github/workflows/pkhex.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -35,5 +35,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=pkhex-test-$GITHUB_RUN_NUMBER; auth="Authorization: Bearer $GH_TOKEN"
-          id=$(curl -sf -H "$auth" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases" -d "{\"tag_name\":\"$V\",\"target_commitish\":\"$GITHUB_SHA\",\"prerelease\":true,\"name\":\"PKHeX test $GITHUB_RUN_NUMBER\",\"body\":\"A test, not PKSM-NX itself. Copy the three nro files into the switch folder on the SD card. Hold R while starting a game to open the Homebrew Menu, and run them in order.\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          id=$(curl -sf -H "$auth" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases" -d "{\"tag_name\":\"$V\",\"target_commitish\":\"$GITHUB_SHA\",\"prerelease\":true,\"name\":\"PKHeX test $GITHUB_RUN_NUMBER\",\"body\":\"A test, not PKSM-NX itself. Copy the nro file into the switch folder on the SD card. Hold R while starting a game to open the Homebrew Menu, and run it.\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
           for f in /work/*.nro /work/symbols*; do curl -sf -H "$auth" -H "Content-Type: application/octet-stream" --data-binary @"$f" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$(basename "$f")" > /dev/null; done

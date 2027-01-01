@@ -52,7 +52,7 @@ int main(int argc, char* argv[])
     base = regionOf((uint64_t)&main, NULL);
     u64 total = 0, used = 0; svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0); svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
     const u32 v = hosversionGet();
-    pk_log("PKHeX test 3, " KIND "\nfirmware %u.%u.%u, applet type %d, memory %lu of %lu MB, base %lx, args %d", HOSVER_MAJOR(v), HOSVER_MINOR(v), HOSVER_MICRO(v), (int)appletGetAppletType(), used >> 20, total >> 20, base, argc);
+    pk_log("PKHeX test 4, " KIND "\nfirmware %u.%u.%u, applet type %d, memory %lu of %lu MB, base %lx, args %d", HOSVER_MAJOR(v), HOSVER_MINOR(v), HOSVER_MICRO(v), (int)appletGetAppletType(), used >> 20, total >> 20, base, argc);
     pk_log("romfs %x", romfsInit());
     pk_log("chdir %d", chdir("romfs:/"));
     if (!application_initialize("romfs:/aot_config.ini")) { pk_log("application_initialize failed"); return 1; }
