@@ -12,7 +12,7 @@ int main(int argc, char** argv)
     for (int i = 1; i + 1 < argc; i += 2) { if (std::string(argv[i]) == "--shot") shot = argv[i + 1]; if (std::string(argv[i]) == "--keys") keys = argv[i + 1]; }
     std::deque<std::string> typed; for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--text") typed.push_back(argv[i + 1]);
     if (!platform::init(error)) { platform::exit(); return 1; }
-    crash::start("PKSM-NX 0.10.2");
+    crash::start("PKSM-NX 0.10.3");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) { platform::exit(); return 1; }
     SDL_InitSubSystem(SDL_INIT_AUDIO); // without sound, PKSM just has no music
 #ifdef __SWITCH__

@@ -95,6 +95,11 @@ Arrows move, Return is A, Esc is B, X and Y are themselves, Q and W are L and R,
 
 PKSM-NX is free software under the GPLv3, see [LICENSE](LICENSE). PKSM-Core adds terms under section 7 of the GPL, stated at the top of its files, and they still apply to it. The other licences are in [romfs/licenses](romfs/licenses/NOTICES.txt), and are packed into the app. The app shows these credits under Settings.
 
+**PKSM-NX**
+
+- [technicalferdy](https://github.com/technicalferdy) started the project and leads it: what it does, how it looks, and testing it on a real Switch
+- Claude, an AI assistant by Anthropic, wrote the code for it
+
 **PKSM and PKSM-Core**, by [FlagBrew](https://github.com/FlagBrew)
 
 - [Bernardo Giordano](https://github.com/BernardoGiordano), who created PKSM, with [piepie62](https://github.com/piepie62) and [Admiral-Fish](https://github.com/Admiral-Fish)
