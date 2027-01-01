@@ -1,6 +1,6 @@
 // The app: shared drawing, the save picker, the menu and storage. The other screens are in screens.cpp. GPLv3, like PKSM.
 #pragma once
-#define VERSION "0.11.0"
+#define VERSION "0.11.1"
 #include "gfx.hpp"
 #include "legality.hpp"
 #include "session.hpp"
@@ -52,7 +52,8 @@ struct App
     void loadSettings();
     void offerPictures(); // the first time, asks; after that goes on by itself
     std::string wantPictures; // "", "yes" or "no"
-    std::string picturesNote(); // what is being downloaded, for the corner of the first screen
+    bool downloading(); void drawDownload(); void stopDownload(); // has the screen to itself
+    uint32_t downloadSince = 0; int downloadFrom = 0;
     bool lookForUpdates = true, askedForUpdate = false, tellUpdate = false; std::string skipVersion;
     void pumpUpdates(); void offerUpdate();
     void getPictures();
@@ -196,6 +197,7 @@ struct App
     void handle(uint32_t b)
     {
         if (later) return;
+        if (downloading()) { if (b & BtnB) stopDownload(); return; }
         if (scriptIdle()) { if (b & BtnB) stopScript(); return; }
         if (!message.empty()) { if (b & (BtnA | BtnB)) message.clear(); return; }
         if (typing) return;
@@ -377,7 +379,7 @@ struct App
     void drawPicker()
     {
         g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text(picturesNote().empty() ? "PKSM-NX " VERSION : picturesNote(), 1248, 34, 17, PALE, Right);
+        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("PKSM-NX " VERSION, 1248, 34, 17, PALE, Right);
         g.round({32, 92, 760, 536}, 10, INDIGO); g.round({816, 92, 432, 536}, 10, INDIGO);
         g.text("Saves found", 52, 126, 20, WHITE, Left, true);
         if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, then reopen PKSM.", 412, 376, 17, hex(0xbbd0fe), Center); }
@@ -512,7 +514,7 @@ struct App
     }
     void draw()
     {
-        hits.clear(); g.begin();
+        hits.clear(); g.begin(); if (downloading()) { drawDownload(); return; }
         switch (screen) { case Picker: drawPicker(); break; case Menu: drawMenu(); break; case Storage: drawStorage(); break; case Editor: drawEditor(); break; case Bag: drawBag(); break; case Tools: drawTools(); break; case Hex: drawHex(); break; default: drawSettings(); }
         if (!note.empty() && SDL_GetTicks() < noteUntil) { const float w = g.width(note, 18, true) + 56, y = screen == Editor ? 12 : 606; g.round({640 - w / 2, y, w, 44}, 22, NAVY); g.text(note, 640, y + 22, 18, WHITE, Center, true); }
         if (list) { hits.clear(); drawList(); }

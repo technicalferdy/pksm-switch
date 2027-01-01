@@ -36,7 +36,7 @@ namespace platform
     void playMusic(bool on); // the .mp3 files in the music folder, in a random order
     int songs();
     void inBackground(int worker); // called by a thread: moves it off the processor core that draws
-    void keepAwake(bool on); // no dimming or sleeping by itself
+    void keepAwake(bool on); // for a download: no dimming or sleeping by itself, and a faster processor
     void holdHome(bool on); // keeps the HOME button from interrupting a save
     uint32_t buttons(); // pressed since last call; Switch only, the desktop uses the keyboard
     // The console's own keyboard. False when cancelled. The desktop version is handled in main.cpp.

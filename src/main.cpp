@@ -45,6 +45,7 @@ int main(int argc, char** argv)
                 a.typed = typed; a.draw();
                 while (std::getline(ss, k, ',')) { if (m.count(k)) a.press(m.at(k)); a.pump(true); if (a.later && k != "HOLD") { auto f = std::move(a.later); a.later = {}; f(); }
                     for (int i = 0; i < 1000 && k == "WAIT" && (updates::state() == updates::Looking || updates::state() == updates::Downloading); i++) SDL_Delay(10);
+                    for (int i = 0; i < 600 && k == "RUN" && a.downloading(); i++) { SDL_Delay(20); pictures::pump(); a.pumpUpdates(); a.draw(); }
                     a.pumpUpdates(); a.draw(); }
                 SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
                 SDL_RenderReadPixels(ren, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch); SDL_SaveBMP(s, shot.c_str()); SDL_FreeSurface(s);

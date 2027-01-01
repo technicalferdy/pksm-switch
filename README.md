@@ -75,7 +75,7 @@ You need a Switch running custom firmware to use the result.
 
 **Ready made:** GitHub builds `pksm.nro` for every version. Download it from this repository's Releases page, and copy it into the `switch` folder of the SD card.
 
-**Pokémon pictures** aren't included, because they belong to Nintendo and its partners. The first time it opens, PKSM-NX offers to download them over Wi-Fi: about 375 MB, once, straight from PokeAPI and PKHeX on GitHub. They take about 62 MB on the SD card. You can use the app meanwhile, and pause or restart the download in Settings. New versions of the app keep using them. Until they are there, the app shows initials.
+**Pokémon pictures** aren't included, because they belong to Nintendo and its partners. The first time it opens, PKSM-NX offers to download them over Wi-Fi: about 375 MB, once, straight from PokeAPI and PKHeX on GitHub. They take about 62 MB on the SD card. That screen shows how long it takes. You can choose to do it later, and it goes on from where it was. New versions of the app keep using them. Until they are there, the app shows initials.
 
 The app knows each picture by the name git gives its contents, and keeps nothing that doesn't match, even if the console can't check GitHub's certificate. Without Wi-Fi on the Switch, make `art.pak` on a computer instead: double-click `Get Pokemon Pictures.command` on a Mac, or run `./tools/get_art.sh` elsewhere, and copy it into `/switch/pksm` on the SD card.
 

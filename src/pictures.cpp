@@ -240,7 +240,7 @@ std::string pictures::start()
 void pictures::stop() { if (!running()) return; quit = true; join(); pump(); }
 void pictures::pump()
 {
-    std::vector<Done> now; { std::lock_guard g(lock); while (!done.empty() && (now.size() < 6 || quit)) { now.push_back(std::move(done.front())); done.pop_front(); } }
+    std::vector<Done> now; { std::lock_guard g(lock); while (!done.empty() && (now.size() < 16 || quit)) { now.push_back(std::move(done.front())); done.pop_front(); } }
     bool ok = true; for (auto& d : now) if (ok) { ok = gfx->store(d.names, d.small, "") && (d.large.empty() || gfx->store(d.names, d.large, "h")); got += ok; }
     if (!now.empty() && !gfx->settle()) ok = false;
     if (!ok && !quit) { problem = "The SD card didn't take the pictures. Is it full?"; quit = true; }

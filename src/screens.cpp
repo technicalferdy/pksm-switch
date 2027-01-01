@@ -595,7 +595,6 @@ std::vector<App::Row> App::settingRows()
     v.push_back({"Names shown in", now, {}, [this] { choose("Names of Pokémon, moves and items", langs, int(u8(LANG)), [this](int i) { setLanguage(Language(u8(i))); saveSettings(); loadBoxes(); }); }});
     if (!art) v.push_back({"Pokémon pictures", pictures::state(), {}, [this] {
         if (!pictures::possible()) { message = "Copy art.pak into the switch/pksm folder on the SD card, and open PKSM-NX again. The README at github.com/technicalferdy/pksm-switch says where to get it."; return; }
-        if (pictures::running()) { pictures::stop(); wantPictures = "no"; saveSettings(); message = "The download is paused. What it has so far is kept."; return; }
         if (pictures::have() >= pictures::all()) { message = "You have them all. They are in " + platform::dataFolder() + "pictures.dat."; return; }
         getPictures(); }});
     v.push_back({"Music", !music ? "Off" : platform::songs() ? num(platform::songs()) + (platform::songs() == 1 ? " song" : " songs") : "Add .mp3 files to the music folder", [this](int) { music = !music; platform::playMusic(music); saveSettings(); }, {}});
@@ -607,9 +606,8 @@ std::vector<App::Row> App::settingRows()
     if (updates::possible())
     {
         const auto st = updates::state(); const std::string n = updates::latest();
-        v.push_back({"Updates", st == updates::Looking ? "Looking..." : st == updates::Found ? "PKSM-NX " + n + " is out" : st == updates::Downloading ? "Downloading " + n + ", " + num(updates::percent()) + "%" : st == updates::Ready ? n + " goes in when you close PKSM-NX" : !lookForUpdates ? "Only when you ask" : "Looked for when PKSM-NX opens", {}, [this] {
+        v.push_back({"Updates", st == updates::Looking ? "Looking..." : st == updates::Found ? "PKSM-NX " + n + " is out" : st == updates::Ready ? n + " goes in when you close PKSM-NX" : !lookForUpdates ? "Only when you ask" : "Looked for when PKSM-NX opens", {}, [this] {
             const auto st = updates::state(); if (st == updates::Looking) return;
-            if (st == updates::Downloading) { updates::stop(); say("The update was stopped"); return; }
             if (st == updates::Found) { offerUpdate(); return; }
             if (st == updates::Ready) { tellUpdate = true; return; }
             choose("Updates", {{0, "Look for one now"}, {1, lookForUpdates ? "Don't look when PKSM-NX opens" : "Look when PKSM-NX opens"}}, 0, [this](int i) {
@@ -659,25 +657,46 @@ void App::offerPictures()
     if (art || !pictures::possible() || pictures::have() >= pictures::all() || wantPictures == "no") return;
     if (wantPictures == "yes") { pictures::start(); return; } // without a word when there is no Wi-Fi today
     choose("Get the Pokémon pictures?", {{1, "Download them now"}, {0, "Not now"}}, 1, [this](int i) {
-        if (i) { getPictures(); if (message.empty()) message = "About 375 MB is downloaded over Wi-Fi, once, straight from PokeAPI and PKHeX on GitHub. It takes a few minutes. You can use PKSM meanwhile."; }
+        if (i) { getPictures();}
         else { wantPictures = "no"; saveSettings(); message = "You can get them later in Settings. Until then, Pokémon are shown by their first letters."; } });
 }
-std::string App::picturesNote()
+bool App::downloading() { return pictures::running() || updates::state() == updates::Downloading; }
+void App::stopDownload()
 {
-    if (updates::state() == updates::Downloading) return "Update: " + num(updates::percent()) + "%";
-    return pictures::running() ? "Pictures: " + num(pictures::have() * 100 / std::max(1, pictures::all())) + "%" : "";
+    if (pictures::running()) { pictures::stop(); wantPictures.clear(); saveSettings(); say("What it has so far is kept"); } // asks again next time
+    else { updates::stop(); say("The update was stopped"); }
+    downloadSince = 0;
+}
+void App::drawDownload()
+{
+    const bool art = pictures::running(); const int at = art ? pictures::have() : updates::percent(), all = art ? std::max(1, pictures::all()) : 100;
+    const uint32_t t = SDL_GetTicks(); if (!downloadSince || at < downloadFrom) { downloadSince = t; downloadFrom = at; }
+    g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
+    g.text(art ? "Getting the Pokémon pictures" : "Getting PKSM-NX " + updates::latest(), 32, 34, 28, WHITE, Left, true);
+    g.round({140, 150, 1000, 380}, 10, INDIGO);
+    g.text(num(at * 100 / all) + "%", 640, 220, 52, WHITE, Center, true);
+    g.round({220, 278, 840, 28}, 14, NAVY); if (const float w = 840.f * at / all; w >= 28) g.round({220, 278, w, 28}, 14, hex(0x8fecfb));
+    g.text(art ? pictures::state() : "Downloading", 220, 334, 18, WHITE);
+    const uint32_t spent = t - downloadSince; const int done = at - downloadFrom; std::string left = "Working out how long it takes";
+    if (spent > 8000 && done > 0) { const uint32_t m = uint32_t(uint64_t(spent) * (all - at) / done / 60000); left = m ? "About " + num(m + 1) + " minutes left" : "Less than a minute left"; }
+    g.text(left, 1060, 334, 18, WHITE, Right);
+    const char* words[2][2] = {{"The new version goes in when you close PKSM-NX.", "The one you have now is kept as a backup."}, {"They come straight from PokeAPI and PKHeX on GitHub, about 375 MB, just this once.", "You can stop at any time. What has arrived is kept, and it goes on from there."}};
+    for (int i = 0; i < 2; i++) g.text(words[art][i], 640, 396 + i * 30, 18, PALE, Center);
+    pill({500, 462, 280, 46}, art ? "Do it later" : "Stop", true, [this] { stopDownload(); });
+    hints({{"B", art ? "Do it later" : "Stop"}}, true);
 }
 void App::offerUpdate()
 {
     const std::string n = updates::latest();
     choose("PKSM-NX " + n + " is out. You have " VERSION ".", {{0, "Download it now"}, {1, "Not now"}, {2, "Skip this version"}}, 0, [this, n](int i) {
         if (i == 2) { skipVersion = n; saveSettings(); }
-        if (i == 0) { askedForUpdate = true; updates::download(); if (!updates::trouble().empty()) message = updates::trouble(); else say("Downloading PKSM-NX " + n); } });
+        if (i == 0) { askedForUpdate = true; updates::download(); if (!updates::trouble().empty()) message = updates::trouble(); } });
 }
 void App::pumpUpdates()
 {
     if (updates::pump()) tellUpdate = true;
-    if (!tellUpdate || list || report || typing || later || !message.empty() || script::running()) return; // it can wait
+    if (!downloading()) downloadSince = 0;
+    if (!tellUpdate || downloading() || list || report || typing || later || !message.empty() || script::running()) return; // it can wait
     const auto st = updates::state();
     if (st == updates::Found && !askedForUpdate) { if (updates::latest() == skipVersion) { tellUpdate = false; return; } if (screen != Picker) return; }
     tellUpdate = false;

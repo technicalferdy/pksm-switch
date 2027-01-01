@@ -27,7 +27,7 @@ namespace
 {
 std::string PAGE = "https://github.com/technicalferdy/pksm-switch/releases";
 std::atomic<int> now = updates::Idle; std::atomic<bool> quit = false; std::atomic<uint32_t> got = 0;
-SDL_Thread* thread = nullptr; std::string me, mine, version, hash, problem; uint32_t size = 0; // the thread has these to itself while it runs
+SDL_Thread* thread = nullptr; bool awake = false; std::string me, mine, version, hash, problem; uint32_t size = 0; // the thread has these to itself while it runs
 std::string part() { return platform::dataFolder() + "update.part"; }
 std::string note() { return platform::dataFolder() + "update.txt"; }
 
@@ -87,7 +87,7 @@ bool begin(SDL_ThreadFunction f, updates::State s)
     if (!thread) { curl_global_cleanup(); problem = "The download couldn't start."; now = updates::Failed; }
     return thread;
 }
-void join() { SDL_WaitThread(thread, nullptr); thread = nullptr; curl_global_cleanup(); }
+void join() { SDL_WaitThread(thread, nullptr); thread = nullptr; curl_global_cleanup(); if (awake) platform::keepAwake(awake = false); }
 }
 bool updates::possible() { return !me.empty(); }
 void updates::open(const char* self, const std::string& v)
@@ -109,8 +109,8 @@ void updates::open(const char* self, const std::string& v)
     if (!w.empty()) remove(note().c_str());
 }
 void updates::look() { if (possible() && now != Ready) begin(looking, Looking); }
-void updates::download() { if (possible() && now == Found) begin(downloading, Downloading); }
-void updates::stop() { if (thread) { quit = true; join(); } }
+void updates::download() { if (possible() && now == Found && begin(downloading, Downloading)) platform::keepAwake(awake = true); }
+void updates::stop() { if (!thread) return; const bool load = now == Downloading; quit = true; join(); if (load && now == Failed) { problem.clear(); now = Found; } }
 bool updates::pump()
 {
     if (!thread || now == Looking || now == Downloading) return false;

@@ -1,5 +1,5 @@
 // Downloads the Pokémon pictures straight from PokeAPI's and PKHeX's own pages, makes them small, and keeps them on the SD card.
-// romfs/pictures.txt says where each one is. It works beside the app, can be stopped at any time, and goes on where it was.
+// romfs/pictures.txt says where each one is. PKSM shows nothing else meanwhile, as it keeps the console busy. It can be stopped at any time, and goes on where it was.
 #pragma once
 #include <string>
 class Gfx;
