@@ -1,6 +1,7 @@
 #!/bin/bash
 # Compiles PKHeX ahead of time for the Switch with mono-nx (github.com/exelix11/mono-nx). Runs on GitHub: see .github/workflows/pkhex.yml.
-# Usage: build.sh <folder to work in>. Leaves the test app there, and the names of their functions for reading a crash.
+# Usage: build.sh <folder to work in>         makes the test apps there
+#        build.sh <folder to work in> engine  makes what PKSM-NX needs to have PKHeX built in: engine/ (for the Makefile's PKHEX_NX) and romfs/pkhex
 set -eo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); W=$(mkdir -p "$1" && cd "$1" && pwd); cd "$W"
 PKHEX=${PKHEX:-26.12.02}; MONO=285b277
@@ -18,8 +19,6 @@ dotnet build -c Release app/managed/program.csproj -v q 2>&1 | grep -E "error|Wa
 echo "== The same test on this computer"
 dotnet app/managed/bin/Release/net9.0/program.dll | tee pc-result.txt
 
-echo "== Building the small one"
-cp -R "$HERE/hello" app/ && dotnet build -c Release app/hello/program.csproj -v q 2>&1 | grep -E "error|Elapsed" | sort -u
 R=$MONO_NX_ROOT; X=$R/src/mono/System.Private.CoreLib/src/ILLink; export PATH=$PATH:$DEVKITPRO/devkitA64/bin
 trim() { # folder of the program, folder for the result, more programs to keep whole
   local from=$1 to=$2; shift 2; local keep=(); for a in "$@"; do keep+=(-a "$from/$a"); done
@@ -28,6 +27,23 @@ trim() { # folder of the program, folder for the result, more programs to keep w
     -d "$from" -d "$R/artifacts/bin/mono/libnx.arm64.Debug/" -d "$R/artifacts/bin/runtime/net9.0-libnx-Debug-arm64/" --trim-mode link "${keep[@]}" -out "$to" > trim.log 2>&1 || { tail -40 trim.log; exit 1; }
   ls "$to" | wc -l
 }
+if [ "$2" = engine ]; then
+  echo "== Building the engine"
+  cp -R "$HERE/engine" app/ && dotnet build -c Release app/engine/program.csproj -v q 2>&1 | grep -E "error|Elapsed" | sort -u
+  trim "$W/app/engine/bin/Release/net9.0" "$W/dll" program.dll PKHeX.Core.dll; test -f "$W/dll/PKHeX.Core.dll"
+  N=mono-nx/native/shared; O=$W/engine; mkdir -p "$O"
+  sed -i 's|return(void \*)console_update;|&\n    PK(pk_asked) PK(pk_answer)|; s|^void\* getsym_Internal|#define PK(f) else if (strcmp(name, #f) == 0) { extern void f(void); return (void*)f; }\n&|' $N/dl_shim.c; grep -q "PK(pk_asked)" $N/dl_shim.c
+  for f in $N/core.c $N/dl_shim.c $N/dl_shim_dotnet.c $N/dl_shim_libnx.c $N/io_shims.c $N/io_util.c $N/third_party/ini/ini.c "$HERE/engine/engine.c"; do
+    aarch64-none-elf-gcc -c -g -O2 -ffunction-sections -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -D__SWITCH__ -DU_DISABLE_RENAMING=1 -I$N -I$DEVKITPRO/libnx/include -I$DEVKITPRO/portlibs/switch/include \
+      -I"$R/artifacts/bin/mono/libnx.arm64.Debug/include/mono-2.0" -I"$ICU_NX_INSTALL_DIR/include" "$f" -o "$O/$(basename "$f" .c).o"
+  done
+  rm -f "$O/libpkhexnx.a"; aarch64-none-elf-ar rcs "$O/libpkhexnx.a" "$O"/*.o
+  L=$R/artifacts/obj/mono/libnx.arm64.Debug; M=$R/artifacts/bin/native/net9.0-libnx-Debug-arm64
+  echo "-Wl,--whole-archive $O/libpkhexnx.a -Wl,--no-whole-archive $M/libSystem.IO.Compression.Native.a $M/libSystem.Globalization.Native.a $M/libSystem.Native.a $ICU_NX_INSTALL_DIR/lib/libicui18n.a $ICU_NX_INSTALL_DIR/lib/libicuuc.a $ICU_NX_INSTALL_DIR/lib/libicudata.a $L/out/lib/libmonosgen-2.0.a $L/out/lib/libmono-component-debugger-static.a $L/out/lib/libmono-component-diagnostics_tracing-stub-static.a $L/out/lib/libmono-component-hot_reload-stub-static.a $L/out/lib/libmono-component-marshal-ilgen-static.a $L/_deps/fetchzlibng-build/libz.a -pthread" > "$O/libs.txt"
+  rm -rf "$HERE/../romfs/pkhex"; mkdir -p "$HERE/../romfs/pkhex"; cp "$W"/dll/*.dll "$ICU_NX_INSTALL_DIR/share/icu/77.1/icudt77l.dat" "$HERE/../romfs/pkhex/"; du -sh "$HERE/../romfs/pkhex"; exit 0
+fi
+echo "== Building the small one"
+cp -R "$HERE/hello" app/ && dotnet build -c Release app/hello/program.csproj -v q 2>&1 | grep -E "error|Elapsed" | sort -u
 echo "== Trimming"
 trim "$W/app/hello/bin/Release/net9.0" "$W/dll-hello" program.dll
 trim "$W/app/managed/bin/Release/net9.0" "$W/dll-pkhex" program.dll PKHeX.Core.dll; test -f "$W/dll-pkhex/PKHeX.Core.dll"

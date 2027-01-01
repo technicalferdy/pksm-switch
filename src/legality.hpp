@@ -7,6 +7,7 @@
 
 namespace legality
 {
+    extern bool computer; // ask a computer, even when PKHeX is built in
     struct Answer { int status = 2; std::string text; }; // 0 legal, 1 not legal, 2 couldn't check
     // address is the computer to ask, or "" to look for it. At most 30 Pokémon. "" when it worked, otherwise why not.
     std::string check(const std::vector<std::unique_ptr<pksm::PKX>>&, const std::string& address, std::vector<Answer>&);

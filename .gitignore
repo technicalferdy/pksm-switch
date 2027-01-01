@@ -28,3 +28,4 @@ checker/obj/
 tests/pkhex_samples/bin/
 tests/pkhex_samples/obj/
 checker-log.txt
+romfs/pkhex/

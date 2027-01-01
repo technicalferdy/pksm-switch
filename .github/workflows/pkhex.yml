@@ -3,7 +3,7 @@ name: PKHeX test
 on:
   push:
     branches: [main]
-    paths: ['pkhex-app/**', 'checker/**', '.github/workflows/pkhex.yml']
+    paths: ['pkhex-app/managed/**', 'pkhex-app/hello/**', 'pkhex-app/source/**', '.github/workflows/pkhex.yml']
   workflow_dispatch:
 permissions:
   contents: write
