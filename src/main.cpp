@@ -2,6 +2,7 @@
 #include "builtin.hpp"
 #include "crash.hpp"
 #include "pictures.hpp"
+#include "updates.hpp"
 #include <SDL.h>
 #ifdef __SWITCH__
 #include <switch.h>
@@ -13,7 +14,7 @@ int main(int argc, char** argv)
     for (int i = 1; i + 1 < argc; i += 2) { if (std::string(argv[i]) == "--shot") shot = argv[i + 1]; if (std::string(argv[i]) == "--keys") keys = argv[i + 1]; }
     std::deque<std::string> typed; for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--text") typed.push_back(argv[i + 1]);
     if (!platform::init(error)) { platform::exit(); return 1; }
-    crash::start("PKSM-NX 0.11.0");
+    crash::start((std::string("PKSM-NX ") + VERSION).c_str());
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) { platform::exit(); return 1; }
     SDL_InitSubSystem(SDL_INIT_AUDIO); // without sound, PKSM just has no music
 #ifdef __SWITCH__
@@ -34,14 +35,17 @@ int main(int argc, char** argv)
             i18n::init(pksm::Language::ENG);
             if (!a.art) pictures::open(a.g, platform::resources() + "pictures.txt", platform::dataFolder());
             a.loadSettings(); platform::playMusic(a.music); a.saves = platform::listSaves();
-            a.offerPictures();
+            updates::open(argc ? argv[0] : nullptr, VERSION);
+            a.offerPictures(); if (a.lookForUpdates) updates::look(); a.tellUpdate = updates::state() == updates::Ready;
             code = 0;
             if (!shot.empty())
             {
                 std::stringstream ss(keys); std::string k;
                 const std::map<std::string, uint32_t> m = {{"A", BtnA}, {"B", BtnB}, {"L", BtnL}, {"R", BtnR}, {"UP", BtnUp}, {"DOWN", BtnDown}, {"LEFT", BtnLeft}, {"RIGHT", BtnRight}, {"+", BtnPlus}, {"X", BtnX}, {"Y", BtnY}, {"ZL", BtnZL}, {"ZR", BtnZR}};
                 a.typed = typed; a.draw();
-                while (std::getline(ss, k, ',')) { if (m.count(k)) a.press(m.at(k)); a.pump(true); if (a.later && k != "HOLD") { auto f = std::move(a.later); a.later = {}; f(); } a.draw(); }
+                while (std::getline(ss, k, ',')) { if (m.count(k)) a.press(m.at(k)); a.pump(true); if (a.later && k != "HOLD") { auto f = std::move(a.later); a.later = {}; f(); }
+                    for (int i = 0; i < 1000 && k == "WAIT" && (updates::state() == updates::Looking || updates::state() == updates::Downloading); i++) SDL_Delay(10);
+                    a.pumpUpdates(); a.draw(); }
                 SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
                 SDL_RenderReadPixels(ren, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch); SDL_SaveBMP(s, shot.c_str()); SDL_FreeSurface(s);
             }
@@ -79,7 +83,7 @@ int main(int argc, char** argv)
 #endif
                 if (uint32_t b = platform::buttons()) a.press(b);
                 a.pump(); pictures::pump(); if (const auto n = pictures::news(); !n.empty()) a.say(n);
-                a.draw(); SDL_RenderPresent(ren);
+                a.pumpUpdates(); a.draw(); SDL_RenderPresent(ren);
                 if (a.later) // the "Saving" message is on screen now
                 {
                     auto f = std::move(a.later); platform::holdHome(true);
@@ -89,7 +93,7 @@ int main(int argc, char** argv)
             }
         }
         crash::step("closing: music"); platform::stopMusic();
-        crash::step("closing: pictures"); pictures::stop(); a.g.close();
+        crash::step("closing: pictures"); pictures::stop(); updates::stop(); a.g.close();
         crash::step("closing: save");
     }
     if (ren) { crash::step("closing: drawing"); SDL_DestroyRenderer(ren); }
@@ -97,6 +101,7 @@ int main(int argc, char** argv)
     crash::step("closing: SDL"); SDL_Quit();
     crash::step("closing: console services"); platform::exit();
     crash::step("closing: checker"); builtin::stop();
+    updates::finish();
     crash::step("closed");
     return code;
 }

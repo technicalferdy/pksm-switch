@@ -16,6 +16,7 @@ Keep a backup from a save manager such as JKSV too. Going online with edited Pok
 
 ## What works (0.11)
 
+- Getting the Pokémon pictures, and new versions of itself, over Wi-Fi
 - Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
 - Each game's HOME Menu icon, or your own picture from `/switch/pksm/icons`, named after the save, such as `Black 2.png`
 - Storage: your party and boxes beside a bank. Move, copy, release, swap boxes, pick up several at once (ZL), filter (ZR), sort, and save a Pokémon to a file
@@ -63,6 +64,10 @@ A computer on the same Wi-Fi can do it instead, which is also how versions witho
 Elsewhere, install .NET 10, put PKHeX 26.12.02 in `checker/pkhex`, and run `dotnet run -c Release --project checker`.
 
 **Make legal** tries small repairs first. If those aren't enough, [Auto Legality Mod](https://github.com/santacrab2/PKHeX-Plugins) rebuilds the Pokémon from a real encounter with the same trainer. PKHeX has to call the result legal, or it isn't offered. Legal by PKHeX's rules doesn't mean safe online.
+
+## Updates
+
+When it opens, PKSM-NX looks on this repository's Releases page for a newer version, and offers to download it. The new one goes in when you close the app. The one before it is kept as `previous.nro.bak` in `/switch/pksm`; to go back, rename it to `pksm.nro` and put it in place of the new one. In Settings you can look by hand, or turn looking off. The app accepts an update only from GitHub, with its certificate checked, and only if the whole file matches its SHA-256 sum.
 
 ## Build it
 
@@ -139,7 +144,7 @@ PKSM-NX is free software under the GPLv3, see [LICENSE](LICENSE). PKSM-Core adds
 - **[pkHouse](https://github.com/Insektaure/pkHouse)** (GPLv2) by Insektaure: used to check game IDs. None of its code is here
 - **[devkitPro](https://devkitpro.org)** and **[libnx](https://github.com/switchbrew/libnx)** (ISC) by the devkitPro and switchbrew teams
 - **[SDL2](https://libsdl.org)** (zlib) by Sam Lantinga and contributors, with Mesa and nouveau for graphics
-- **[curl](https://curl.se)** (curl licence) by Daniel Stenberg and contributors, for downloading the pictures, with [zlib](https://zlib.net) by Jean-loup Gailly and Mark Adler
+- **[curl](https://curl.se)** (curl licence) by Daniel Stenberg and contributors, for downloading pictures and updates, with [zlib](https://zlib.net) by Jean-loup Gailly and Mark Adler
 - **[stb_image, stb_image_write and stb_truetype](https://github.com/nothings/stb)** (public domain / MIT) by Sean Barrett and contributors
 - **[dr_mp3](https://github.com/mackron/dr_libs)** (public domain / MIT-0) by David Reid
 - **M PLUS Rounded 1c** (SIL OFL) by the Rounded M+ Project Authors

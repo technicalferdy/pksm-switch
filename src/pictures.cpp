@@ -1,7 +1,8 @@
 #include "pictures.hpp"
 #include "gfx.hpp"
 #include "platform.hpp"
-#if __has_include(<curl/curl.h>) && defined(WITH_CURL)
+#ifdef WITH_CURL
+#include "net.hpp"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_STATIC
 #define STBI_WRITE_NO_STDIO
@@ -16,7 +17,6 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
-#include <curl/curl.h>
 #include <deque>
 #include <zlib.h>
 #include <fstream>
@@ -174,12 +174,9 @@ int work(void* number)
         std::string ask = line("command=fetch") + line("agent=PKSM-NX") + line("object-format=sha1") + "0001" + line("no-progress\n");
         for (auto& i : b.items) ask += line("want " + i.id + "\n");
         ask += line("done\n") + "0000";
-        Bytes d; curl_easy_reset(c);
-        curl_easy_setopt(c, CURLOPT_URL, (from[b.items[0].big] + "/git-upload-pack").c_str()); curl_easy_setopt(c, CURLOPT_USERAGENT, "git/2 PKSM-NX (github.com/technicalferdy/pksm-switch)");
+        Bytes d; net::prepare(c, from[b.items[0].big] + "/git-upload-pack", take, &d, cancel);
+        curl_easy_setopt(c, CURLOPT_USERAGENT, "git/2 PKSM-NX (github.com/technicalferdy/pksm-switch)");
         curl_easy_setopt(c, CURLOPT_HTTPHEADER, head); curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE, long(ask.size())); curl_easy_setopt(c, CURLOPT_POSTFIELDS, ask.c_str());
-        curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, take); curl_easy_setopt(c, CURLOPT_WRITEDATA, &d); curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L); curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
-        curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 15L); curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 200L); curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 20L);
-        curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L); curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, cancel);
         if (!checkServer) { curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 0L); curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 0L); }
         const CURLcode r = curl_easy_perform(c); long code = 0; curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
         if (quit) break;

@@ -3,6 +3,8 @@
 #include "builtin.hpp"
 #include "details.hpp"
 #include "pictures.hpp"
+#include "updates.hpp"
+#include "script_host.hpp"
 #include "pkx/PB7.hpp"
 #include "pkx/PK3.hpp"
 #include "pkx/PK8.hpp"
@@ -602,7 +604,18 @@ std::vector<App::Row> App::settingRows()
         std::vector<uint8_t> d; readFile(platform::resources() + "credits.txt", d); Report r{4, "Credits", {}}; std::stringstream in(std::string(d.begin(), d.end())); std::string l;
         while (std::getline(in, l)) { if (l.empty()) r.lines.push_back(""); for (auto& w : wrap(l, 19, false, 930)) r.lines.push_back(w); }
         if (d.empty()) message = "The credits aren't in this build. They are in the project's README."; else report = std::move(r); }});
-    v.push_back({"Version", "0.11.0", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
+    if (updates::possible())
+    {
+        const auto st = updates::state(); const std::string n = updates::latest();
+        v.push_back({"Updates", st == updates::Looking ? "Looking..." : st == updates::Found ? "PKSM-NX " + n + " is out" : st == updates::Downloading ? "Downloading " + n + ", " + num(updates::percent()) + "%" : st == updates::Ready ? n + " goes in when you close PKSM-NX" : !lookForUpdates ? "Only when you ask" : "Looked for when PKSM-NX opens", {}, [this] {
+            const auto st = updates::state(); if (st == updates::Looking) return;
+            if (st == updates::Downloading) { updates::stop(); say("The update was stopped"); return; }
+            if (st == updates::Found) { offerUpdate(); return; }
+            if (st == updates::Ready) { tellUpdate = true; return; }
+            choose("Updates", {{0, "Look for one now"}, {1, lookForUpdates ? "Don't look when PKSM-NX opens" : "Look when PKSM-NX opens"}}, 0, [this](int i) {
+                if (i) { lookForUpdates = !lookForUpdates; saveSettings(); } else { askedForUpdate = true; updates::look(); if (!updates::trouble().empty()) { message = updates::trouble(); askedForUpdate = false; } } }); }});
+    }
+    v.push_back({"Version", VERSION, {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
 void App::drawSettings()
@@ -631,6 +644,8 @@ void App::loadSettings()
         if (k == "bank" && !v.empty() && v.find('/') == std::string::npos) s.bankName = v;
         if (k == "checks") legality::computer = v == "computer";
         if (k == "pictures") wantPictures = v;
+        if (k == "updates") lookForUpdates = v != "ask";
+        if (k == "skip") skipVersion = v;
         if (k == "music") music = v != "off";
         if (k == "names" && v.size() == 1 && strchr("1234577", v[0])) setLanguage(Language(u8(v[0] - '0')));
     }
@@ -647,10 +662,34 @@ void App::offerPictures()
         if (i) { getPictures(); if (message.empty()) message = "About 375 MB is downloaded over Wi-Fi, once, straight from PokeAPI and PKHeX on GitHub. It takes a few minutes. You can use PKSM meanwhile."; }
         else { wantPictures = "no"; saveSettings(); message = "You can get them later in Settings. Until then, Pokémon are shown by their first letters."; } });
 }
-std::string App::picturesNote() { return pictures::running() ? "Pictures: " + num(pictures::have() * 100 / std::max(1, pictures::all())) + "%" : ""; }
+std::string App::picturesNote()
+{
+    if (updates::state() == updates::Downloading) return "Update: " + num(updates::percent()) + "%";
+    return pictures::running() ? "Pictures: " + num(pictures::have() * 100 / std::max(1, pictures::all())) + "%" : "";
+}
+void App::offerUpdate()
+{
+    const std::string n = updates::latest();
+    choose("PKSM-NX " + n + " is out. You have " VERSION ".", {{0, "Download it now"}, {1, "Not now"}, {2, "Skip this version"}}, 0, [this, n](int i) {
+        if (i == 2) { skipVersion = n; saveSettings(); }
+        if (i == 0) { askedForUpdate = true; updates::download(); if (!updates::trouble().empty()) message = updates::trouble(); else say("Downloading PKSM-NX " + n); } });
+}
+void App::pumpUpdates()
+{
+    if (updates::pump()) tellUpdate = true;
+    if (!tellUpdate || list || report || typing || later || !message.empty() || script::running()) return; // it can wait
+    const auto st = updates::state();
+    if (st == updates::Found && !askedForUpdate) { if (updates::latest() == skipVersion) { tellUpdate = false; return; } if (screen != Picker) return; }
+    tellUpdate = false;
+    if (st == updates::Found) offerUpdate();
+    if (st == updates::Ready) message = "PKSM-NX " + updates::latest() + " is ready. It goes in when you close PKSM-NX, and your saves, banks and settings stay as they are. Press + on the first screen to close it.";
+    if (st == updates::UpToDate && askedForUpdate) message = "PKSM-NX " VERSION " is the latest version.";
+    if (st == updates::Failed && askedForUpdate) message = updates::trouble(); // when it looked by itself, no news is fine
+    askedForUpdate = false;
+}
 void App::saveSettings()
 {
-    const std::string t = "checker=" + checker + "\nchecks=" + (legality::computer ? "computer" : "switch") + "\npictures=" + wantPictures + "\nbank=" + s.bankName + "\nmusic=" + (music ? "on" : "off") + "\nnames=" + num(int(u8(LANG))) + "\n";
+    const std::string t = "checker=" + checker + "\nchecks=" + (legality::computer ? "computer" : "switch") + "\npictures=" + wantPictures + "\nupdates=" + (lookForUpdates ? "look" : "ask") + "\nskip=" + skipVersion + "\nbank=" + s.bankName + "\nmusic=" + (music ? "on" : "off") + "\nnames=" + num(int(u8(LANG))) + "\n";
     if (!writeFile(platform::dataFolder() + "settings.txt", {t.begin(), t.end()})) message = "Your settings could not be saved to the SD card.";
 }
 void App::checkOne(const PKX& p)

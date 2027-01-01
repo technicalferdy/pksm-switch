@@ -1,5 +1,6 @@
 // The app: shared drawing, the save picker, the menu and storage. The other screens are in screens.cpp. GPLv3, like PKSM.
 #pragma once
+#define VERSION "0.11.0"
 #include "gfx.hpp"
 #include "legality.hpp"
 #include "session.hpp"
@@ -51,7 +52,9 @@ struct App
     void loadSettings();
     void offerPictures(); // the first time, asks; after that goes on by itself
     std::string wantPictures; // "", "yes" or "no"
-    std::string picturesNote();
+    std::string picturesNote(); // what is being downloaded, for the corner of the first screen
+    bool lookForUpdates = true, askedForUpdate = false, tellUpdate = false; std::string skipVersion;
+    void pumpUpdates(); void offerUpdate();
     void getPictures();
     void saveSettings();
     void setLanguage(pksm::Language);
@@ -374,7 +377,7 @@ struct App
     void drawPicker()
     {
         g.rect({0, 0, 1280, 720}, NAVY); g.rect({0, 0, 1280, 68}, INDIGO); g.rect({0, 652, 1280, 68}, INDIGO);
-        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text(picturesNote().empty() ? "PKSM-NX 0.11.0" : picturesNote(), 1248, 34, 17, PALE, Right);
+        g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text(picturesNote().empty() ? "PKSM-NX " VERSION : picturesNote(), 1248, 34, 17, PALE, Right);
         g.round({32, 92, 760, 536}, 10, INDIGO); g.round({816, 92, 432, 536}, 10, INDIGO);
         g.text("Saves found", 52, 126, 20, WHITE, Left, true);
         if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, then reopen PKSM.", 412, 376, 17, hex(0xbbd0fe), Center); }

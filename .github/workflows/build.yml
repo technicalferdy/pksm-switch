@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Find the version
         id: v
-        run: echo "version=$(sed -n 's/.*"PKSM-NX \([0-9.]*\)".*/\1/p' src/app.hpp | head -1)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(sed -n 's/^#define VERSION "\([0-9.]*\)".*/\1/p' src/app.hpp)" >> "$GITHUB_OUTPUT"
       - name: Get .NET
         run: |
           curl -sfL https://dot.net/v1/dotnet-install.sh -o /tmp/i.sh
@@ -46,8 +46,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           V: v${{ steps.v.outputs.version }}
+          REPLACE: ${{ contains(github.event.head_commit.message, '[replace release]') }} # the same version again, for a fix nobody needs to be told about
         run: |
           api="https://api.github.com/repos/$GITHUB_REPOSITORY/releases"; auth="Authorization: Bearer $GH_TOKEN"
-          if curl -sf -H "$auth" "$api/tags/$V" > /dev/null; then echo "$V is already out"; exit 0; fi
-          id=$(curl -sf -H "$auth" "$api" -d "{\"tag_name\":\"$V\",\"target_commitish\":\"$GITHUB_SHA\",\"name\":\"PKSM-NX ${V#v}\",\"body\":\"Copy pksm.nro into the switch folder on the SD card. The first time it opens, it offers to download the Pokémon pictures over Wi-Fi.\"}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-          for f in pksm.nro symbols.txt.gz; do curl -sf -H "$auth" -H "Content-Type: application/octet-stream" --data-binary @$f "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$f" > /dev/null; done
+          get() { python3 -c 'import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"; }
+          # What the app reads to find out about a new version, and to check that it arrived whole.
+          echo "${V#v} $(stat -c %s pksm.nro) $(sha256sum pksm.nro | cut -d' ' -f1)" > latest.txt; cat latest.txt
+          if old=$(curl -sf -H "$auth" "$api/tags/$V"); then
+            if [ "$REPLACE" != true ]; then echo "$V is already out"; exit 0; fi
+            id=$(echo "$old" | get 'd["id"]')
+            for a in $(echo "$old" | get '" ".join(str(x["id"]) for x in d["assets"])'); do curl -sf -X DELETE -H "$auth" "$api/assets/$a"; done
+          else # kept out of sight until every file is there
+            id=$(curl -sf -H "$auth" "$api" -d "{\"draft\":true,\"tag_name\":\"$V\",\"target_commitish\":\"$GITHUB_SHA\",\"name\":\"PKSM-NX ${V#v}\"}" | get 'd["id"]')
+          fi
+          for f in pksm.nro symbols.txt.gz latest.txt; do curl -sf -H "$auth" -H "Content-Type: application/octet-stream" --data-binary @$f "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$f" > /dev/null; done
+          curl -sf -X PATCH -H "$auth" "$api/$id" -d '{"draft":false,"make_latest":"true","body":"Copy pksm.nro into the switch folder on the SD card. The first time it opens, it offers to download the Pokémon pictures over Wi-Fi. From 0.11.0 on, PKSM-NX can also update itself."}' > /dev/null

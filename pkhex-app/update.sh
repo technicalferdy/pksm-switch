@@ -15,7 +15,7 @@ if tags santacrab2/PKHeX-Plugins | grep -qx "$NEW"; then
   rm -f checker/automod/PKHeX.Core.AutoMod/PKHeX.Core.AutoMod.csproj # built as part of the checker instead
 fi
 ./pkhex-app/build.sh "${1:-/work}" test
-V=$(sed -n 's/.*"PKSM-NX \([0-9.]*\)".*/\1/p' src/app.hpp | head -1); W=${V%.*}.$((${V##*.} + 1))
+V=$(sed -n 's/^#define VERSION "\([0-9.]*\)".*/\1/p' src/app.hpp); W=${V%.*}.$((${V##*.} + 1))
 sed -i "s/${V//./\\.}/$W/g" src/app.hpp src/screens.cpp src/main.cpp Makefile
 sed -i "s/${NOW//./\\.}/$NEW/g" README.md
 git add -A; git commit -qm "$W: PKHeX $NEW"; git push -q origin HEAD:main
