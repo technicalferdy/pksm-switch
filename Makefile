@@ -41,7 +41,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	pksm
 APP_TITLE	:=	PKSM-NX
 APP_AUTHOR	:=	Unofficial port of FlagBrew PKSM
-APP_VERSION	:=	0.9.1
+APP_VERSION	:=	0.10.0
 BUILD		:=	build
 PKSMCORE	:=	core
 SOURCES		:=	src \
@@ -69,12 +69,18 @@ SDL_PKGS	:=	sdl2
 CFLAGS	+=	$(INCLUDE) -D__SWITCH__ -D_GNU_SOURCE=1 -Wno-psabi \
 			$(shell $(PKGCONF) --cflags $(SDL_PKGS))
 
-CXXFLAGS	:= $(CFLAGS) -fno-rtti -std=gnu++23
+CXXFLAGS	= $(CFLAGS) -fno-rtti -std=gnu++23
 
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
 LIBS	:= $(shell $(PKGCONF) --libs --static $(SDL_PKGS)) -lnx
+
+# PKHeX inside the app: the folder that "pkhex-app/build.sh <folder> engine" makes. Without it, PKSM asks a computer instead.
+ifneq ($(strip $(PKHEX_NX)),)
+CFLAGS	+=	-DBUILTIN_CHECKER
+LIBS	:=	$(shell cat $(PKHEX_NX)/libs.txt) $(LIBS) -lstdc++
+endif
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing

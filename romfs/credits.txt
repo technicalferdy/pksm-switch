@@ -16,6 +16,7 @@ Zik Saleeba, Joseph Poirier and FlagBrew: picoc, which runs them. It is changed 
 Julian Seward: bzip2
 
 LEGALITY, EVENTS AND GAME DATA
+exelix11: mono-nx, which runs PKHeX on the Switch. Built on .NET and Mono by the .NET Foundation and contributors, and ICU by the Unicode Consortium
 kwsch and contributors: PKHeX. Its rules, events, move PP, place names and save layouts are used here, and most of PKSM-Core is translated from it. github.com/kwsch/PKHeX
 Archit Date, kwsch, santacrab2 and contributors: Auto Legality Mod, which does the harder part of Make legal. github.com/santacrab2/PKHeX-Plugins
 

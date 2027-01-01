@@ -14,7 +14,7 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.9)
+## What works (0.10)
 
 - Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
 - Each game's HOME Menu icon, or your own picture from `/switch/pksm/icons`, named after the save, such as `Black 2.png`
@@ -29,8 +29,8 @@ Keep a backup from a save manager such as JKSV too. Going online with edited Pok
 - Scarlet and Violet: unlock fly locations, TM recipes, clothing, ride upgrades and more
 - Naming the game's own boxes
 - Scripts: FlagBrew's 990 scripts for older games, from Tools. Add your own `.c` or `.pksm` files to `/switch/pksm/scripts`. A script that fails or is stopped changes nothing
-- Events: PKHeX's collection of event Pokémon for the open game, with a computer's help (below)
-- Legality checks for one Pokémon or a whole box, by PKHeX's rules, with a computer's help (below)
+- Events: PKHeX's collection of event Pokémon for the open game
+- Legality checks for one Pokémon or a whole box, by PKHeX's rules. PKHeX runs inside the app
 - Make legal: finds a legal version and lists every change before you accept it
 - Settings: restoring backups, names in six languages, and music from .mp3 files in `/switch/pksm/music`
 - Controller and touch
@@ -56,7 +56,9 @@ Left out from the 3DS version: QR codes (the Switch has no camera), GPSS sharing
 
 ## Legality checker
 
-PKHeX's rules and events are too big to run inside the Switch app, so a computer on the same Wi-Fi does that part, as PKSM on the 3DS does. On a Mac, double-click `Legality Checker.command` and leave its window open. PKSM finds it by itself, or you can type its address in Settings. It answers only devices on the home network, and Pokémon never leave it.
+PKHeX itself runs inside the app, with mono-nx, so no computer is needed. The first check after opening PKSM-NX takes a few seconds longer. It needs the memory of a real game: open the Homebrew Menu by holding R while you start a game, not from the Album.
+
+A computer on the same Wi-Fi can do it instead, which is also how versions without PKHeX inside work. Choose that in Settings. On a Mac, double-click `Legality Checker.command` and leave its window open. PKSM finds it by itself, or you can type its address in Settings. It answers only devices on the home network, and Pokémon never leave it.
 
 Elsewhere, install .NET 10, put PKHeX 26.12.02 in `checker/pkhex`, and run `dotnet run -c Release --project checker`.
 
@@ -114,6 +116,7 @@ PKSM-NX is free software under the GPLv3, see [LICENSE](LICENSE). PKSM-Core adds
 
 **Legality, events and game data**
 
+- **[mono-nx](https://github.com/exelix11/mono-nx)** by exelix11: runs PKHeX on the Switch. Built on [.NET and Mono](https://github.com/dotnet/runtime) (MIT) by the .NET Foundation and contributors, and [ICU](https://icu.unicode.org) by the Unicode Consortium
 - **[PKHeX](https://github.com/kwsch/PKHeX)** (GPLv3) by [kwsch](https://github.com/kwsch) and contributors: the legality rules, the events, the Brilliant Diamond and Shining Pearl save layout, the Legends: Arceus stats, move PP, place names, how a trade is recorded, what Scarlet and Violet can unlock, which forms each game has, and the box sprite naming rules. Most of PKSM-Core is translated from it too
 - **[Auto Legality Mod](https://github.com/santacrab2/PKHeX-Plugins)** 26.12.02 (MIT) by [Archit Date](https://github.com/architdate), kwsch, [santacrab2](https://github.com/santacrab2) and contributors: an unmodified copy is in `checker/automod`
 

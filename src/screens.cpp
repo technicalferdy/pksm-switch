@@ -1,5 +1,6 @@
 // The list picker, typing, storage actions, the editor, the bag and settings.
 #include "app.hpp"
+#include "builtin.hpp"
 #include "details.hpp"
 #include "pkx/PB7.hpp"
 #include "pkx/PK3.hpp"
@@ -579,7 +580,11 @@ std::vector<App::Row> App::settingRows()
             sure("Put back the save from " + b[i].label + "? Unsaved changes are lost.", "Restore it", [this, b, i] { work("Restoring. Keep the console on.", [this, b, i] {
                 const std::string e = s.restore(b[i].path); if (e.empty()) { pouches = s.editable() ? s.pouches() : pouches; pouch = line = 0; loadBoxes(); }
                 message = e.empty() ? "Restored and checked. The save it replaced was backed up too." : e; }); }); }); }});
-    v.push_back({"Legality checker's address", checker.empty() ? "Find it automatically" : checker, {}, [this] {
+    if (builtin::made()) v.push_back({"Legality checks run on", legality::computer || !builtin::there() ? "My computer" : "This Switch", [this](int) {
+        if (!legality::computer && builtin::there()) legality::computer = true;
+        else { legality::computer = false; builtin::allow(); if (!builtin::there()) message = "The built-in checker needs more memory than the Album gives. Open the Homebrew Menu by holding R while you start a game."; }
+        saveSettings(); }, {}});
+    if (!builtin::there() || legality::computer) v.push_back({"Legality checker's address", checker.empty() ? "Find it automatically" : checker, {}, [this] {
         ask("The address shown in the checker's window. Leave empty to find it automatically", checker, 15, false, [this](std::string t) {
             checker = t; saveSettings(); }); }});
     static const std::vector<std::pair<int, std::string>> langs = {{1, "Japanese"}, {2, "English"}, {3, "French"}, {4, "Italian"}, {5, "German"}, {7, "Spanish"}};
@@ -591,7 +596,7 @@ std::vector<App::Row> App::settingRows()
         std::vector<uint8_t> d; readFile(platform::resources() + "credits.txt", d); Report r{4, "Credits", {}}; std::stringstream in(std::string(d.begin(), d.end())); std::string l;
         while (std::getline(in, l)) { if (l.empty()) r.lines.push_back(""); for (auto& w : wrap(l, 19, false, 930)) r.lines.push_back(w); }
         if (d.empty()) message = "The credits aren't in this build. They are in the project's README."; else report = std::move(r); }});
-    v.push_back({"Version", "0.9.1", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
+    v.push_back({"Version", "0.10.0", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
 void App::drawSettings()
@@ -618,13 +623,14 @@ void App::loadSettings()
         const auto e = l.find('='); if (e == std::string::npos) continue; const std::string k = l.substr(0, e), v = l.substr(e + 1);
         if (k == "checker") { for (char c : v) if (checker.size() < 15 && (isdigit((unsigned char)c) || c == '.')) checker += c; }
         if (k == "bank" && !v.empty() && v.find('/') == std::string::npos) s.bankName = v;
+        if (k == "checks") legality::computer = v == "computer";
         if (k == "music") music = v != "off";
         if (k == "names" && v.size() == 1 && strchr("1234577", v[0])) setLanguage(Language(u8(v[0] - '0')));
     }
 }
 void App::saveSettings()
 {
-    const std::string t = "checker=" + checker + "\nbank=" + s.bankName + "\nmusic=" + (music ? "on" : "off") + "\nnames=" + num(int(u8(LANG))) + "\n";
+    const std::string t = "checker=" + checker + "\nchecks=" + (legality::computer ? "computer" : "switch") + "\nbank=" + s.bankName + "\nmusic=" + (music ? "on" : "off") + "\nnames=" + num(int(u8(LANG))) + "\n";
     if (!writeFile(platform::dataFolder() + "settings.txt", {t.begin(), t.end()})) message = "Your settings could not be saved to the SD card.";
 }
 void App::checkOne(const PKX& p)
@@ -701,7 +707,7 @@ void App::drawReport()
     g.text(r.title, 172, 104, 25, WHITE, Left, true, 880 - w); if (r.status != 4) { g.round({1108 - w, 84, w, 40}, 20, r.status == 0 ? hex(0x76c266) : r.status == 1 ? hex(0xf08a7a) : GOLD); g.text(word, 1108 - w / 2, 104, 19, BLACK, Center, true); }
     const int n = r.lines.size();
     for (int i = r.at; i < std::min(n, r.at + 13); i++) { bool head = r.status == 4 && !r.lines[i].empty(); for (char c : r.lines[i]) head &= !(c >= 'a' && c <= 'z'); g.text(r.lines[i], 172, 158 + (i - r.at) * 31, 19, head ? hex(0x8fecfb) : WHITE, Left, head); }
-    g.text(n > 13 ? "Lines " + num(r.at + 1) + " to " + num(std::min(n, r.at + 13)) + " of " + num(n) : "By PKHeX's rules, on your computer", 172, 606, 16, PALE);
+    g.text(n > 13 ? "Lines " + num(r.at + 1) + " to " + num(std::min(n, r.at + 13)) + " of " + num(n) : legality::computer || !builtin::there() ? "By PKHeX's rules, on your computer" : "By PKHeX's rules, on this console", 172, 606, 16, PALE);
     if (r.go) pill({820, 578, 288, 48}, r.yes, true, [this] { press(BtnA); });
     std::vector<std::pair<std::string, std::string>> h; if (r.go) h.push_back({"A", r.yes}); if (n > 13) h.push_back({"LR", "Page"}); h.push_back({"B", r.status == 3 ? "Keep it as it was" : "Close"}); hints(h, true);
 }
@@ -753,7 +759,7 @@ void App::drawTools()
     hints({{"A", "Choose"}, {"B", "Back"}}, true);
 }
 
-// ---- events, from PKHeX's collection on the computer
+// ---- events, from PKHeX's collection
 void App::openEvents()
 {
     const std::string kind = Bank::kind(*s.sav().emptyPkm()); auto show = [this] { choose("Event Pokémon", events, events[0].first, [this](int i) { takeEvent(i); }); };
