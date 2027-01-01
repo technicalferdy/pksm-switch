@@ -50,19 +50,25 @@ static class Fixer
         p.SetMoves(keep.ToArray()); p.HealPP();
     }
 
-    public static (int, string, PKM?) Run(PKM pk)
+    static PKM Repair(PKM pk, out int left)
     {
-        if (Legal(pk)) return (0, "This Pokémon is already legal, so there's nothing to change.", null);
-        if (pk.Species == 0 || pk.IsEgg) return (2, "Eggs can't be made legal automatically.", null);
-
-        var best = Tidy(pk.Clone()); var left = Problems(best);
+        var best = Tidy(pk.Clone()); left = Problems(best);
         for (var round = 0; round < 2 && left > 0; round++)
             foreach (var step in Small)
             {
                 var t = best.Clone(); try { step(t); } catch (ArgumentException) { continue; }
                 Tidy(t); var n = Problems(t); if (n < left) { best = t; left = n; } // keep a repair only if it really helped
-                if (left == 0) return (1, "Small repairs were enough.", best);
+                if (left == 0) return best;
             }
+        return best;
+    }
+
+    public static (int, string, PKM?) Run(PKM pk)
+    {
+        if (Legal(pk)) return (0, "This Pokémon is already legal, so there's nothing to change.", null);
+        if (pk.Species == 0 || pk.IsEgg) return (2, "Eggs can't be made legal automatically.", null);
+
+        var best = Repair(pk, out var left); if (left == 0) return (1, "Small repairs were enough.", best);
 
         // Rebuild from a real encounter, as the same trainer.
         var tr = new SimpleTrainerInfo(pk.Version) { OT = pk.OriginalTrainerName, TID16 = pk.TID16, SID16 = pk.SID16, Gender = pk.OriginalTrainerGender, Language = pk.Language, Context = pk.Context, Generation = pk.Format };
@@ -73,19 +79,35 @@ static class Fixer
         bool Mine(PKM? m) { if (m is null) return false; if (m.OriginalTrainerName == pk.OriginalTrainerName && m.TID16 == pk.TID16 && m.SID16 == pk.SID16) return true; theirs ??= m; return false; }
         if (Rebuild(tr, pk, pk) is { } a && Mine(a)) return (1, "It was rebuilt from a real encounter, keeping what could be kept.", a);
         if (Rebuild(tr, best, pk) is { } b && Mine(b)) return (1, "It was rebuilt from a real encounter, keeping what could be kept.", b);
-        // Last resort: give up what can't be right, one thing more each time, until something works.
-        var less = pk.Clone();
-        foreach (var give in new Action<PKM>[]
+        if (LastResort(pk) is { } c) return (1, "This couldn't exist as it was, so more had to change. Look through the list carefully.", c);
+        if (pk.IsShiny) // no shiny one can exist, so start over from how it was, only without that
         {
-            p => { p.SetMoves([0, 0, 0, 0]); }, p => { p.Ball = 4; p.HeldItem = 0; }, p => { p.RefreshAbility(0); p.Gender = p.GetSaneGender(); }, p => { p.SetDefaultNickname(); },
-            Up(50), Up(60), Up(75), p => { p.IVs = [20, 20, 20, 20, 20, 20]; }, Up(100), p => { p.IVs = [31, 31, 31, 31, 31, 31]; }, p => { if (p.IsShiny) p.SetUnshiny(); },
-        })
-        {
-            give(less); Tidy(less);
-            if (Rebuild(tr, less, pk) is { } c && Mine(c)) return (1, "This couldn't exist as it was, so more had to change. Look through the list carefully.", c);
+            const string why = "No legal shiny version was found, so it isn't shiny any more. ";
+            var plain = pk.Clone(); plain.SetUnshiny(); var tidy = Repair(plain, out left); if (left == 0) return (1, why + "Everything else could stay, or needed only small repairs.", tidy);
+            if (Rebuild(tr, plain, pk) is { } d && Mine(d)) return (1, why + "It was rebuilt from a real encounter, keeping what could be kept.", d);
+            if (LastResort(plain) is { } e) return (1, why + "More had to change too. Look through the list carefully.", e);
         }
         if (theirs is not null) return (1, "This only fits as an event gift, so it gets the event's own trainer.", theirs);
         return (2, "No legal version was found. This species may not be obtainable in this game, or only as a gift.", null);
+
+        // Give up what can't be right, one thing more each time, until something works.
+        PKM? LastResort(PKM from)
+        {
+            var less = from.Clone(); var given = 0;
+            foreach (var give in new Action<PKM>[]
+            {
+                p => { p.SetMoves([0, 0, 0, 0]); }, p => { p.Ball = 4; p.HeldItem = 0; }, p => { p.RefreshAbility(0); p.Gender = p.GetSaneGender(); }, p => { p.SetDefaultNickname(); },
+                Up(50), Up(60), Up(75), p => { p.IVs = [20, 20, 20, 20, 20, 20]; }, Up(100), p => { p.IVs = [31, 31, 31, 31, 31, 31]; },
+            })
+            {
+                give(less); Tidy(less);
+                if (Rebuild(tr, less, pk) is { } c && Mine(c)) return c;
+                if (++given != 4) continue; // before raising the level: gifts often come with some perfect IVs
+                var perfect = less.Clone(); perfect.IVs = [31, 31, 31, 31, 31, 31]; Tidy(perfect);
+                if (Rebuild(tr, perfect, pk) is { } d && Mine(d)) return d;
+            }
+            return null;
+        }
     }
     static Action<PKM> Up(byte level) => p => { p.CurrentLevel = Math.Max(p.CurrentLevel, level); }; // some are only found at higher levels
     static PKM? Rebuild(ITrainerInfo tr, PKM from, PKM wanted)

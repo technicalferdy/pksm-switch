@@ -1,6 +1,6 @@
 // The app: shared drawing, the save picker, the menu and storage. The other screens are in screens.cpp. GPLv3, like PKSM.
 #pragma once
-#define VERSION "0.12.0"
+#define VERSION "0.12.1"
 #include "gfx.hpp"
 #include "legality.hpp"
 #include "session.hpp"
