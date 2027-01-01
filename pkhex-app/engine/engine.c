@@ -2,6 +2,7 @@
 // Based on main.c, core.c and heap.c of mono-nx (github.com/exelix11/mono-nx).
 #include "core.h"
 #include <switch.h>
+extern u32 __nx_applet_exit_mode;
 void mono_nx_jit_force_dispose(void); void mono_nx_fakemmap_release(void); void mono_nx_fakemmap_init(intptr_t, intptr_t);
 
 // .NET needs memory of its own, set aside before anything else runs. In the Album there is too little for that, so it gets none there.
