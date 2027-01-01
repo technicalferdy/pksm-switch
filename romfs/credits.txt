@@ -1,5 +1,9 @@
 PKSM-NX is an unofficial Switch version of PKSM. It stands on the work of all these people. None of them made or endorsed this version, so please don't send them its problems.
 
+PKSM-NX
+technicalferdy: started the project, leads it, decides what it does and how it looks, and tests it on a real Switch. github.com/technicalferdy/pksm-switch
+Claude, an AI assistant by Anthropic: wrote the code for it
+
 PKSM AND PKSM-CORE, BY FLAGBREW
 Bernardo Giordano: created PKSM
 piepie62 and Admiral-Fish: PKSM and PKSM-Core
