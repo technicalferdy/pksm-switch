@@ -4,7 +4,7 @@ cd "$(dirname "$0")" || exit 1
 if [ "$(id -u)" = 0 ]; then echo "Please double-click this file instead of using sudo."; exit 1; fi
 exec > >(tee checker-log.txt) 2>&1
 finish() { echo; echo "$1"; echo "You can close this window."; sleep 1; exit "$2"; }
-VERSION=26.12.02   # the PKHeX release whose rules are used
+VERSION=$(cat pkhex-app/VERSION 2>/dev/null || echo 26.12.02)   # the PKHeX release whose rules are used
 BREW=$(command -v brew || true)
 for p in /opt/homebrew/bin/brew /usr/local/bin/brew "$HOME/.homebrew/bin/brew"; do [ -z "$BREW" ] && [ -x "$p" ] && BREW=$p; done
 [ -n "$BREW" ] && export PATH="$(dirname "$BREW"):$PATH"

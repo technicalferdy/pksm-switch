@@ -1,9 +1,6 @@
-# The PKHeX test app: PKHeX compiled for the Switch itself, with no computer needed. Not part of PKSM-NX yet.
+# The PKHeX test app: PKHeX compiled for the Switch itself, apart from PKSM-NX. Only needed to look into a problem, so it runs only when asked to.
 name: PKHeX test
 on:
-  push:
-    branches: [main]
-    paths: ['pkhex-app/managed/**', 'pkhex-app/hello/**', 'pkhex-app/source/**', '.github/workflows/pkhex.yml']
   workflow_dispatch:
 permissions:
   contents: write

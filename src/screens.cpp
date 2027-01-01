@@ -580,7 +580,7 @@ std::vector<App::Row> App::settingRows()
             sure("Put back the save from " + b[i].label + "? Unsaved changes are lost.", "Restore it", [this, b, i] { work("Restoring. Keep the console on.", [this, b, i] {
                 const std::string e = s.restore(b[i].path); if (e.empty()) { pouches = s.editable() ? s.pouches() : pouches; pouch = line = 0; loadBoxes(); }
                 message = e.empty() ? "Restored and checked. The save it replaced was backed up too." : e; }); }); }); }});
-    if (builtin::made()) v.push_back({"Legality checks run on", legality::computer || !builtin::there() ? "My computer" : "This Switch", [this](int) {
+    if (builtin::made()) v.push_back({"Legality checks run on", legality::computer || !builtin::there() ? std::string("My computer") : "This Switch, PKHeX " + std::string(builtin::version()), [this](int) {
         if (!legality::computer && builtin::there()) legality::computer = true;
         else { legality::computer = false; builtin::allow(); if (!builtin::there()) message = "The built-in checker needs more memory than the Album gives. Open the Homebrew Menu by holding R while you start a game."; }
         saveSettings(); }, {}});
@@ -596,7 +596,7 @@ std::vector<App::Row> App::settingRows()
         std::vector<uint8_t> d; readFile(platform::resources() + "credits.txt", d); Report r{4, "Credits", {}}; std::stringstream in(std::string(d.begin(), d.end())); std::string l;
         while (std::getline(in, l)) { if (l.empty()) r.lines.push_back(""); for (auto& w : wrap(l, 19, false, 930)) r.lines.push_back(w); }
         if (d.empty()) message = "The credits aren't in this build. They are in the project's README."; else report = std::move(r); }});
-    v.push_back({"Version", "0.10.0", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
+    v.push_back({"Version", "0.10.1", {}, [this] { message = "PKSM-NX is an unofficial Switch version of PKSM by FlagBrew, built on PKSM-Core. Free software under the GPLv3. Not connected with Nintendo or FlagBrew."; }});
     return v;
 }
 void App::drawSettings()

@@ -25,10 +25,11 @@ void Say(string s, string end = "\n")
     log.Append(s).Append(end); Console.Write(s + end); if (!onSwitch) return;
     Console.Out.Flush(); console_update(); var b = Encoding.UTF8.GetBytes(log.ToString()); unsafe { fixed (byte* p = b) pk_save(p, b.Length); }
 }
-void Step(string name, Func<string> f)
+void Step(string name, Func<string> f, string expect = "")
 {
     Say(name + ": ", ""); var t = Stopwatch.StartNew(); string s;
     try { s = f(); } catch (Exception e) { failed++; s = "FAILED: " + e; }
+    if (!s.StartsWith("FAILED") && !s.StartsWith(expect)) { failed++; s = $"FAILED, expected \"{expect}\": {s}"; }
     Say($"{s} [{t.ElapsedMilliseconds} ms]");
 }
 var quiet = new StringWriter(); var screen = Console.Out;
@@ -46,16 +47,16 @@ string FixOne(PKM p) { var a = Ask([.. "PKFX"u8, .. One(p)]); return $"{N(a, 0) 
 
 Say("PKHeX on the Switch: test 4" + (onSwitch ? "" : ", on a computer")); Say("");
 var me = new SimpleTrainerInfo(GameVersion.VL) { OT = "PKSM", TID16 = 12345, SID16 = 54321, Language = 2 }; var box = new List<PKM>();
-Step("Start", () => { Fixer.Setup(); return GameInfo.GetStrings("en").Species[25]; });
+Step("Start", () => { Fixer.Setup(); return GameInfo.GetStrings("en").Species[25]; }, "Pikachu");
 Step("Make 30 event Pokemon", () => { foreach (var g in EncounterEvent.MGDB_G9.Where(g => g.Species != 0 && !g.IsEgg).Take(30)) { var p = g.ConvertToPKM(me); p.ResetPartyStats(); p.RefreshChecksum(); box.Add(p); } return box.Count + " made"; });
-Step("Rules only", () => box.Count(p => new LegalityAnalysis(p).Valid) + " legal");
+Step("Rules only", () => box.Count(p => new LegalityAnalysis(p).Valid) + " legal", "30 legal");
 Step("PKHeX's messages", () => new LegalityAnalysis(box[0]).Report("en"));
-Step("A full box, first time", () => CheckAll(box).legal + " legal");
-Step("A full box, second time", () => CheckAll(box).legal + " legal");
+Step("A full box, first time", () => CheckAll(box).legal + " legal", "30 legal");
+Step("A full box, second time", () => CheckAll(box).legal + " legal", "30 legal");
 var bad = box[0].Clone(); bad.CurrentLevel = 1; bad.RefreshChecksum();
-Step("One with a wrong level", () => { var (n, t) = CheckAll([bad]); return (n == 1 ? "legal. " : "NOT legal. ") + t; });
-Step("Make it legal", () => FixOne(bad));
-Step("Make a Pikachu from nothing legal", () => { var w = new PK9 { Species = 25, Move1 = 33, OriginalTrainerName = "PKSM", TID16 = 12345, SID16 = 54321, Version = GameVersion.VL, Language = 2, CurrentLevel = 50 }; w.RefreshChecksum(); return FixOne(w); });
+Step("One with a wrong level", () => { var (n, t) = CheckAll([bad]); return (n == 1 ? "legal. " : "NOT legal. ") + t; }, "NOT legal. Invalid");
+Step("Make it legal", () => FixOne(bad), "done");
+Step("Make a Pikachu from nothing legal", () => { var w = new PK9 { Species = 25, Move1 = 33, OriginalTrainerName = "PKSM", TID16 = 12345, SID16 = 54321, Version = GameVersion.VL, Language = 2, CurrentLevel = 50 }; w.RefreshChecksum(); return FixOne(w); }, "done");
 foreach (var kind in new[] { "pk3", "pb7", "pk8", "pa8", "pk9", "pa9" })
     Step("Events for " + kind, () => { var a = Ask([.. "PKEV"u8, .. Encoding.ASCII.GetBytes(kind), 0, .. Num(uint.MaxValue), .. Num(0), .. Num(0), .. Num(2), .. Num(0), .. Num(0)]); return Encoding.UTF8.GetString(a, 8, (int)N(a, 4)).Split('\n', StringSplitOptions.RemoveEmptyEntries).Length.ToString(); });
 Step("A Let's Go and a Sword Pokemon", () => { var l = new PB7 { Species = 25, CurrentLevel = 5 }; l.RefreshChecksum(); var s = new PK8 { Species = 25, CurrentLevel = 5 }; s.RefreshChecksum(); return CheckAll([l, s]).legal + " legal of 2"; });

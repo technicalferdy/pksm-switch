@@ -1,0 +1,34 @@
+# Once a day: is there a newer PKHeX? If it passes the test, a new PKSM-NX is built with it. If it doesn't, this fails, GitHub sends an email, and nothing changes.
+name: Look for a new PKHeX
+on:
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+  push: # try it out when it changes
+    branches: [main]
+    paths: ['.github/workflows/update.yml', 'pkhex-app/update.sh']
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: update
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+      - name: Look, and test a new one
+        id: look
+        run: |
+          git config user.name "PKSM-NX updates"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ./pkhex-app/update.sh "$RUNNER_TEMP/work"
+      - name: Build it
+        if: steps.look.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref main
