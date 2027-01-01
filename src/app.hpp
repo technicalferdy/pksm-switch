@@ -1,6 +1,6 @@
 // The app: shared drawing, the save picker, the menu and storage. The other screens are in screens.cpp. GPLv3, like PKSM.
 #pragma once
-#define VERSION "0.11.1"
+#define VERSION "0.12.0"
 #include "gfx.hpp"
 #include "legality.hpp"
 #include "session.hpp"
@@ -401,10 +401,9 @@ struct App
             auto& s = saves[pick];
             g.text(s.title, 836, 140, 24, WHITE, Left, true, 392); g.text("User: " + s.user, 836, 174, 17, hex(0xbbd0fe), Left, false, 392);
             g.round({836, 204, 392, 150}, 8, hex(0x1b257d));
-            const bool look = s.title.find("Diamond") != std::string::npos || s.title.find("Shining") != std::string::npos;
-            g.text(look ? "View only for now" : "Opening a save is safe", 856, 232, 18, WHITE, Left, true);
-            const char* t[2][3] = {{"Nothing is written until you choose", "Save. PKSM backs the save up first,", "then checks what it wrote."}, {"You can look through your boxes.", "Changing this game's saves isn't", "supported yet."}};
-            for (int i = 0; i < 3; i++) g.text(t[look][i], 856, 264 + i * 26, 16, WHITE);
+            g.text("Opening a save is safe", 856, 232, 18, WHITE, Left, true);
+            const char* t[] = {"Nothing is written until you choose", "Save. PKSM backs the save up first,", "then checks what it wrote."};
+            for (int i = 0; i < 3; i++) g.text(t[i], 856, 264 + i * 26, 16, WHITE);
             cover(s, {948, 368, 168, 168});
             pill({836, 556, 392, 52}, "Load", true, [this] { openSave(); });
         }

@@ -26,6 +26,7 @@
 
 #include "pkx/PKX.hpp"
 #include "pkx/PA8.hpp"
+#include "pkx/PB8.hpp"
 #include "pkx/PA9.hpp"
 #include "pkx/PB7.hpp"
 #include "pkx/PK1.hpp"
@@ -783,6 +784,10 @@ namespace pksm
                         std::copy(data, data + getLength(), ret->rawData().data());
                         ret->updatePartyData();
                         return ret;
+                    }
+                    if (extension() == ".pb8")
+                    {
+                        return PB8::from(static_cast<const PK8&>(*this));
                     }
                     partylen = PK8::PARTY_LENGTH;
                     break;

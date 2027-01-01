@@ -14,7 +14,7 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.11)
+## What works (0.12)
 
 - Getting the Pokémon pictures, and new versions of itself, over Wi-Fi
 - Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
@@ -36,22 +36,24 @@ Keep a backup from a save manager such as JKSV too. Going online with edited Pok
 - Settings: restoring backups, names in six languages, and music from .mp3 files in `/switch/pksm/music`
 - Controller and touch
 
-Writing has only been tested on made-up saves so far, never on a real one.
+Writing has worked on a real Violet save. Every other game still needs someone to try it on a console, so keep a backup from your save manager too.
 
 | Games | Tested with |
 | --- | --- |
-| Scarlet, Violet | Reading: a real Violet save on a Switch. Writing: made-up saves |
+| Scarlet, Violet | A real Violet save, read and written on a Switch |
+| Brilliant Diamond, Shining Pearl | A real Brilliant Diamond save on a computer. Thousands of random edits come out the same as in PKHeX. Not yet written on a Switch |
 | FireRed, LeafGreen, Sword, Shield, Legends: Arceus, Legends: Z-A, Let's Go | Made-up saves |
 | Older saves as files: Black, Black 2, X, Omega Ruby, Sun, Ultra Sun | Made-up saves |
 | Other Gen 3, 4, 5, 6 and 7 saves as files | Not tested |
-| Brilliant Diamond, Shining Pearl, and Gen 1 and 2 | Made-up saves, looking only |
+| Gen 1 and 2 | Made-up saves, looking only |
 
 Limits for now:
 
-- Brilliant Diamond and Shining Pearl can only be viewed. Gen 1 and 2 saves can be viewed and copied from.
+- Gen 1 and 2 saves can be viewed and copied from.
 - Let's Go Pokémon can be edited and copied to the bank, but not moved, because that game keeps the party inside the boxes.
 - A converted Pokémon has no Pokémon HOME record, so PKHeX may not call it legal.
-- Legality checks and fixes don't cover Brilliant Diamond and Shining Pearl yet. Eggs can be checked but not fixed.
+- Legends: Arceus can't exchange Pokémon with Brilliant Diamond and Shining Pearl yet.
+- Eggs can be checked but not fixed.
 
 Left out from the 3DS version: QR codes (the Switch has no camera), GPSS sharing, the four scripts that need a 3DS or a server, and menus in other languages.
 

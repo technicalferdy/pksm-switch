@@ -6,6 +6,8 @@
 #include "places.hpp"
 #include "absent.hpp"
 #include "pkx/PB7.hpp"
+#include "pkx/PB8.hpp"
+#include "utils/BDSPTables.hpp"
 #include "pkx/PK9.hpp"
 #include "utils/DateTime.hpp"
 #include "sav/Item.hpp"
@@ -24,7 +26,7 @@
 using namespace pksm;
 static const char* gameOf(const std::string& k)
 {
-    return k == "pk1" ? "a Gen 1 game" : k == "pk2" ? "a Gen 2 game" : k == "pk4" ? "a Gen 4 game" : k == "pk5" ? "a Gen 5 game" : k == "pk6" ? "a Gen 6 game" : k == "pk7" ? "a Gen 7 game" : k == "pk3" ? "a Gen 3 game" : k == "pb7" ? "Let's Go" : k == "pk8" ? "Sword or Shield" : k == "pa8" ? "Legends: Arceus" : k == "pk9" ? "Scarlet or Violet" : k == "pa9" ? "Legends: Z-A" : "another game";
+    return k == "pk1" ? "a Gen 1 game" : k == "pk2" ? "a Gen 2 game" : k == "pk4" ? "a Gen 4 game" : k == "pk5" ? "a Gen 5 game" : k == "pk6" ? "a Gen 6 game" : k == "pk7" ? "a Gen 7 game" : k == "pk3" ? "a Gen 3 game" : k == "pb7" ? "Let's Go" : k == "pk8" ? "Sword or Shield" : k == "pa8" ? "Legends: Arceus" : k == "pb8" ? "Brilliant Diamond or Shining Pearl" : k == "pk9" ? "Scarlet or Violet" : k == "pa9" ? "Legends: Z-A" : "another game";
 }
 
 std::string Session::open(const SaveEntry& e)
@@ -88,7 +90,8 @@ void Session::put(Place p, const PKX* pk)
     if (p.bank) { bank.put(p.box, p.slot, pk); return; }
     if (p.box == partyBox()) { partyPut(p.slot, pk); return; }
     auto& s = sav();
-    if (pk) { s.pkm(*pk, u8(p.box), u8(p.slot), false); s.dex(*pk); }
+    if (pk && kind == "pb8" && !pk->isParty()) { auto c = pk->partyClone(); finish(*c); s.pkm(*c, u8(p.box), u8(p.slot), false); s.dex(*c); } // its boxes keep the stats too
+    else if (pk) { s.pkm(*pk, u8(p.box), u8(p.slot), false); s.dex(*pk); }
     else s.pkm(*s.emptyPkm(), u8(p.box), u8(p.slot), false);
     changed = true;
 }
@@ -191,7 +194,7 @@ std::unique_ptr<PKX> Session::create(Species sp)
     p->currentFriendship(p->baseFriendship());
     if (kind == "pk9") { auto& q = static_cast<PK9&>(*p); q.teraTypeOriginal(u8(p->type1())); q.teraTypeOverride(19); }
     auto d = p->rawData(); // positions from PKHeX: no ribbon on show (a zero there is a real ribbon), and it obeys at its own level
-    if (kind == "pk8") d[0xE8] = 0xFF; else if (kind == "pa8") d[0xF8] = 0xFF; else if (kind == "pk9" || kind == "pa9") { d[0xD4] = 0xFF; d[0x11F] = 50; }
+    if (kind == "pk8" || kind == "pb8") d[0xE8] = 0xFF; else if (kind == "pa8") d[0xF8] = 0xFF; else if (kind == "pk9" || kind == "pa9") { d[0xD4] = 0xFF; d[0x11F] = 50; }
     setShiny(*p, false); finish(*p); return p;
 }
 std::string Session::dump(Place p, std::string& where)
@@ -299,6 +302,7 @@ std::vector<std::pair<int, std::string>> Session::places(const PKX& pk)
     std::vector<std::pair<int, std::string>> v; auto from = [&](auto& t) { for (auto& p : t) v.push_back({p.id, p.name}); };
     const std::string k = Bank::kind(pk); const int o = int(u8(pk.version())); Generation g = pk.generation();
     if (o == 47 || k == "pa8") { from(PLACES_PLA); return v; }
+    if (o == 48 || o == 49 || (k == "pb8" && o < 20)) { from(PLACES_BDSP); return v; }
     if (o == 52 || (k == "pa9" && o < 42)) { from(PLACES_ZA); return v; }
     if (o == 50 || o == 51 || (k == "pk9" && o < 20)) { from(PLACES_SV); return v; }
     if (g > Generation::FIVE || g == Generation::LGPE) g = o >= 44 && o <= 49 ? Generation::EIGHT : o == 42 || o == 43 ? Generation::LGPE : o >= 30 && o <= 41 ? Generation::SEVEN : o >= 24 && o <= 27 ? Generation::SIX : o >= 20 && o <= 23 ? Generation::FIVE : k == "pb7" ? Generation::LGPE : k == "pk6" ? Generation::SIX : k == "pk7" ? Generation::SEVEN : Generation::EIGHT;
@@ -322,7 +326,7 @@ int Session::maxPP(const PKX& pk, int i)
 {
     const std::string k = Bank::kind(pk); const size_t m = size_t(int(pk.move(u8(i))));
     auto from = [m](auto& t) { return m < std::size(t) ? int(t[m]) : 0; };
-    const int base = k == "pk3" ? from(PP_3) : k == "pk4" ? from(PP_4) : k == "pk5" ? from(PP_5) : k == "pk6" ? from(PP_6) : k == "pk7" ? from(PP_7) : k == "pb7" ? from(PP_7B) : k == "pk8" ? from(PP_8) : k == "pa8" ? from(PP_8A) : k == "pk9" ? from(PP_9) : k == "pa9" ? from(PP_9A) : -1;
+    const int base = k == "pk3" ? from(PP_3) : k == "pk4" ? from(PP_4) : k == "pk5" ? from(PP_5) : k == "pk6" ? from(PP_6) : k == "pk7" ? from(PP_7) : k == "pb7" ? from(PP_7B) : k == "pk8" ? from(PP_8) : k == "pb8" ? from(PP_8B) : k == "pa8" ? from(PP_8A) : k == "pk9" ? from(PP_9) : k == "pa9" ? from(PP_9A) : -1;
     if (base < 0) return pk.maxPP(u8(i));
     return base * (k == "pa8" ? 5 : 5 + pk.PPUp(u8(i))) / 5;
 }
@@ -369,7 +373,7 @@ int Session::stat(const PKX& pk, Stat s)
         return extra + (up == down ? n : up == int(u8(s)) ? n * 110 / 100 : down == int(u8(s)) ? n * 90 / 100 : n);
     }
     if (k == "pb7") { auto& p = static_cast<const PB7&>(pk); return plain7(p, s) + p.awakened(s); }
-    if (k != "pk9" && k != "pa9" && k != "pk8") return pk.stat(s);
+    if (k != "pk9" && k != "pa9" && k != "pk8" && k != "pb8") return pk.stat(s);
     const auto d = pk.rawData(); int base = 0, bit = 0; // the bits of the hyper training byte are in the games' order
     switch (s)
     {
@@ -388,7 +392,7 @@ int Session::stat(const PKX& pk, Stat s)
 void Session::finish(PKX& pk)
 {
     const std::string k = Bank::kind(pk);
-    if (pk.isParty() && (k == "pk9" || k == "pa9" || k == "pk8" || k == "pa8" || k == "pb7"))
+    if (pk.isParty() && (k == "pk9" || k == "pa9" || k == "pk8" || k == "pb8" || k == "pa8" || k == "pb7"))
     {
         pk.partyLevel(u8(trueLevel(pk))); pk.partyCurrHP(u16(stat(pk, Stat::HP)));
         for (Stat s : {Stat::HP, Stat::ATK, Stat::DEF, Stat::SPD, Stat::SPATK, Stat::SPDEF}) pk.partyStat(s, u16(stat(pk, s)));
@@ -434,6 +438,7 @@ static void setId(Item& i, int id)
 std::string Session::itemName(int id) 
 {
     const auto g = sav().generation();
+    if (kind == "pb8" && id >= 420 && id <= 427) return "TM" + std::to_string(id - 327); // HMs in the other games with these numbers
     return g == Generation::ONE ? i18n::item1(LANG, u8(id)) : g == Generation::TWO ? i18n::item2(LANG, u8(id)) : g == Generation::THREE ? i18n::item3(LANG, u16(id)) : i18n::item(LANG, u16(id));
 }
 std::vector<Session::Pouch> Session::pouches()
@@ -565,6 +570,7 @@ std::unique_ptr<PKX> Session::convert(const PKX& pk, std::string& e)
     e = std::string("There's no way to bring a Pokémon from ") + gameOf(Bank::kind(pk)) + " into this game.";
     if (pk.egg()) { e = "Eggs can't be converted."; return nullptr; }
     std::unique_ptr<PKX> c; try { c = s.transfer(pk); } catch (const std::exception&) { return nullptr; }
+    if (c && kind == "pb8" && Bank::kind(*c) == "pk8") c = PB8::from(static_cast<const PK8&>(*c));
     if (!c || Bank::kind(*c) != kind) return nullptr;
     c = c->partyClone(); if (c->isEncrypted()) c->decrypt();
     // The core works the ability and level out from the plain form, or an old species number. Keep the experience, and the same ability slot.
@@ -586,6 +592,14 @@ std::unique_ptr<PKX> Session::convert(const PKX& pk, std::string& e)
         if (!s.availableItems().count(c->heldItem())) c->heldItem(0);
         if (!s.availableAbilities().count(c->ability())) c->setAbility(0);
         if (!s.availableBalls().count(c->ball())) c->ball(Ball::Poke);
+    }
+    { // What the core leaves out: its size, the ribbon on show, and the level it obeys at
+        const auto &was = details::where(pk), &now = details::where(*c); auto from = pk.rawData(); auto to = c->rawData(); const std::string k = Bank::kind(pk);
+        if (now.height && was.height) { to[now.height] = from[was.height]; to[now.weight] = from[was.weight]; if (now.scale) to[now.scale] = from[was.scale ? was.scale : was.height]; }
+        if (now.holderName && details::holder(*c).empty()) to[now.holderFriend] = to[now.holderGender] = to[now.holderIsNow] = 0; // nobody to be friends with
+        const auto shown = [](const std::string& x) { return x == "pk8" || x == "pb8" ? 0xE8 : x == "pk9" || x == "pa9" ? 0xD4 : 0; };
+        if (const int at = shown(kind)) to[at] = shown(k) ? from[shown(k)] : 0xFF;
+        if (kind == "pk9" || kind == "pa9") to[0x11F] = k == "pk9" || k == "pa9" ? from[0x11F] : u8(trueLevel(*c));
     }
     fixMoves(*c); healPP(*c); finish(*c); e.clear(); return c;
 }
@@ -728,7 +742,7 @@ int Session::unlock(int which)
 int Session::boxNameLength() const
 {
     if (kind == "pk3" || kind == "pk4" || kind == "pk5") return 8;
-    if (kind == "pk6" || kind == "pk7" || kind == "pk8" || kind == "pk9" || kind == "pa9") return 16;
+    if (kind == "pk6" || kind == "pk7" || kind == "pk8" || kind == "pb8" || kind == "pk9" || kind == "pa9") return 16;
     return 0; // the others have no box names
 }
 std::string Session::renameBox(int box, const std::string& to)
@@ -737,3 +751,5 @@ std::string Session::renameBox(int box, const std::string& to)
     if (!boxNameLength()) return "This game doesn't let boxes have names.";
     sav().boxName(u8(box), to); changed = true; return "";
 }
+bool Session::canHold(int id) const { return kind != "pb8" || std::ranges::find(bdsp::HELD, id) != std::end(bdsp::HELD); }
+bool Session::canHold(const PKX& p) { const std::string k = Bank::kind(p); return k != "pb7" && k != "pa8"; } // Let's Go and Legends: Arceus have no held items

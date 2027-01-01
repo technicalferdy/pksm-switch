@@ -25,6 +25,7 @@
  */
 
 #include "utils/VersionTables.hpp"
+#include "utils/BDSPTables.hpp"
 #include "personal/personal.hpp"
 #include "ppCount.hpp"
 #include <algorithm>
@@ -675,6 +676,12 @@ namespace pksm
                     122, 123, 124, 125, 126, 127, 128, 442, 571, 632, 651, 795, 796, 872, 873, 874,
                     875, 876, 877, 878, 885, 886, 887, 888, 889, 890, 891, 892, 893, 894, 895, 896,
                     900, 901, 902};
+                return items;
+            }
+            case GameVersion::BD:
+            case GameVersion::SP:
+            {
+                static const std::set<int> items = std::invoke([]() { std::set<int> s{0}; for (int i : bdsp::HELD) s.insert(i); for (int i : bdsp::KEY) s.insert(i); for (int i : bdsp::GENERAL) s.insert(i); for (int i : bdsp::TREASURE) s.insert(i); for (int i : bdsp::MACHINE) s.insert(i); return s; });
                 return items;
             }
             case GameVersion::SW:
@@ -1634,6 +1641,12 @@ namespace pksm
                     Move::SappySeed, Move::FreezyFrost, Move::SparklySwirl, Move::DoubleIronBash};
                 return items;
             }
+            case GameVersion::BD:
+            case GameVersion::SP:
+            {
+                static const std::set<Move> items = std::invoke([]() { std::set<Move> s{Move::None}; for (int i : bdsp::MOVES) s.insert(Move(u16(i))); return s; });
+                return items;
+            }
             case GameVersion::SW:
             case GameVersion::SH:
             {
@@ -1792,6 +1805,12 @@ namespace pksm
                         ret.emplace(Species::Melmetal);
                         return ret;
                     });
+                return items;
+            }
+            case GameVersion::BD:
+            case GameVersion::SP:
+            {
+                static const std::set<Species> items = std::invoke([]() { std::set<Species> s{Species::None}; for (int i = 1; i <= 493; i++) s.insert(Species(u16(i))); return s; });
                 return items;
             }
             case GameVersion::SW:
@@ -2193,6 +2212,8 @@ namespace pksm
                     });
                 return items;
             }
+            case GameVersion::BD:
+            case GameVersion::SP:
             case GameVersion::SW:
             case GameVersion::SH:
             case GameVersion::PLA:
@@ -2341,6 +2362,9 @@ namespace pksm
             case GameVersion::SW:
             case GameVersion::SH:
                 return 1607;
+            case GameVersion::BD:
+            case GameVersion::SP:
+                return 1822;
             case GameVersion::PLA:
                 return 1828;
             case GameVersion::SL:
@@ -2401,6 +2425,9 @@ namespace pksm
             case GameVersion::SW:
             case GameVersion::SH:
                 return Move::EerieSpell;
+            case GameVersion::BD:
+            case GameVersion::SP:
+                return Move::EerieSpell;
             case GameVersion::PLA:
                 return Move::TakeHeart;
             case GameVersion::SL:
@@ -2460,6 +2487,9 @@ namespace pksm
             case GameVersion::SW:
             case GameVersion::SH:
                 return Species::Calyrex;
+            case GameVersion::BD:
+            case GameVersion::SP:
+                return Species::Arceus;
             case GameVersion::PLA:
                 return Species::Enamorus;
             case GameVersion::SL:
@@ -2507,6 +2537,8 @@ namespace pksm
             case GameVersion::GE:
             case GameVersion::GP:
                 return Ability::Neuroforce;
+            case GameVersion::BD:
+            case GameVersion::SP:
             case GameVersion::SW:
             case GameVersion::SH:
             case GameVersion::PLA:
@@ -2646,6 +2678,9 @@ namespace pksm
                 return PersonalSWSH::formCount(u16(species));
             case GameVersion::PLA:
                 return PersonalPLA::formCount(u16(species));
+            case GameVersion::BD:
+            case GameVersion::SP:
+                return PersonalBDSP::formCount(u16(species));
             case GameVersion::SL:
             case GameVersion::VL:
                 return PersonalSV::formCount(u16(species));

@@ -1,5 +1,6 @@
 #include "details.hpp"
 #include "pkx/PKX.hpp"
+#include "utils/DateTime.hpp"
 #include "utils/utils.hpp"
 #include <cstring>
 #include <ctime>
@@ -36,12 +37,13 @@ void nextMark(PKX& p, int i)
 }
 void arrive(PKX& p, const Trainer& t)
 {
-    const auto& w = where(p); if (!w.holderName || p.egg()) return;
-    auto d = p.rawData(); const std::string k = w.kind;
+    const auto& w = where(p); const std::string k = w.kind; if (!w.holderName || (p.egg() && k != "pb8")) return;
+    auto d = p.rawData();
     const bool untraded = d[w.holderName] == 0 && d[w.holderName + 1] == 0;
     bool own = p.TID() == t.tid && p.SID() == t.sid && p.otGender() == t.gender && p.otName() == t.name;
     if (own && p.version() != t.version) own = k == "pb7" && u8(p.version()) == 34 && untraded; // caught in GO, brought over by its own trainer
     if (own && (k == "pk9" || k == "pa9") && p.language() != t.language) own = false;
+    if (!own && p.egg() && p.metLocation() != 30001) { p.metLocation(30001); p.metDate(Date::today()); } // Brilliant Diamond and Shining Pearl count eggs as traded too
     const auto place = [&] { std::memmove(d.data() + 0x96, d.data() + 0x94, 8); d[0x94] = t.region; d[0x95] = t.country; }; // the last five places it has been, newest first
     const auto received = [&] { const time_t now = time(nullptr); if (const tm* n = localtime(&now); n && n->tm_year >= 118) { const int v[] = {n->tm_year - 100, n->tm_mon + 1, n->tm_mday, n->tm_hour, n->tm_min, n->tm_sec}; for (int i = 0; i < 6; i++) d[0xCB + i] = u8(v[i]); } };
     if (own) { if (k == "pb7" && d[w.holderIsNow]) received(); d[w.holderIsNow] = 0; if (k == "pk6" && !untraded && (d[0x94] != t.region || d[0x95] != t.country)) place(); return; }

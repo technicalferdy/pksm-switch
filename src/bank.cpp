@@ -1,5 +1,6 @@
 #include "bank.hpp"
 #include "pkx/PA8.hpp"
+#include "pkx/PB8.hpp"
 #include "pkx/PA9.hpp"
 #include "pkx/PB7.hpp"
 #include "pkx/PK3.hpp"
@@ -112,6 +113,7 @@ std::unique_ptr<pksm::PKX> Bank::make(const std::string& k, const uint8_t* data,
     if (k == "pk3") return PKX::getPKM<PK3>(d, size);
     if (k == "pb7") return PKX::getPKM<PB7>(d, size);
     if (k == "pk8") return PKX::getPKM<PK8>(d, size);
+    if (k == "pb8") return PKX::getPKM<PB8>(d, size);
     if (k == "pa8") return PKX::getPKM<PA8>(d, size);
     if (k == "pk9") return PKX::getPKM<PK9>(d, size);
     if (k == "pa9") return PKX::getPKM<PA9>(d, size);

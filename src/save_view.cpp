@@ -1,7 +1,7 @@
 #include "save_view.hpp"
-#include "bdsp_save.hpp"
 #include "pkx/PKX.hpp"
 #include "sav/Sav.hpp"
+#include "sav/SavBDSP.hpp"
 #include "utils/i18n.hpp"
 #include <cstring>
 
@@ -76,51 +76,17 @@ namespace
         }
         pksm::Sav* core() override { return sav.get(); }
     };
-
-    class BdspSave : public SaveView
-    {
-        bdsp::Save sav;
-
-    public:
-        explicit BdspSave(bdsp::Save s) : sav(std::move(s))
-        {
-            game = sav.game(); generation = "8"; trainer = sav.ot(); tid = sav.displayTID();
-            money = sav.money(); badges = sav.badges(); hours = sav.hours();
-            boxes = bdsp::Save::BOXES; currentBox = sav.currentBox() % boxes; healthy = sav.hashValid();
-        }
-        std::string boxName(int b) const override { return sav.boxName(b); }
-        Mon mon(int b, int s) const override
-        {
-            Mon m;
-            auto p = bdsp::PB8::decrypt(sav.boxRaw(b, s));
-            if (!p.species() || p.species() > 493) return m;
-            const u32 id = bdsp::r32(p.d, 0x0C), pid = bdsp::r32(p.d, 0x1C), iv = bdsp::r32(p.d, 0x8C);
-            m.empty = false; m.species = p.species(); m.form = p.form(); m.level = p.level(); m.egg = p.egg();
-            m.speciesName = pksm::Species(p.species()).localize(LANG);
-            m.nickname = p.nickname(); m.ot = p.ot(); m.tid = id % 1000000;
-            m.gender = p.d[0x22] >> 2 & 3; m.ball = p.d[0x124];
-            m.nature = pksm::Nature(p.d[0x20]).localize(LANG);
-            m.shiny  = ((id ^ id >> 16 ^ pid ^ pid >> 16) & 0xFFFF) < 16;
-            m.ivs = {int(iv & 31), int(iv >> 5 & 31), int(iv >> 10 & 31), int(iv >> 20 & 31), int(iv >> 25 & 31), int(iv >> 15 & 31)};
-            return m;
-        }
-    };
 }
 
 std::unique_ptr<SaveView> SaveView::open(const std::vector<uint8_t>& f, std::string& error)
 {
-    if (auto b = bdsp::Save::open(f))
-    {
-        auto v = std::make_unique<BdspSave>(std::move(*b));
-        if (!v->healthy) { error = "This save's checksum is wrong, so it may be damaged."; return nullptr; }
-        return v;
-    }
     // Nintendo's emulators can put a small "SRAM" header in front of a Game Boy Advance save.
     constexpr size_t GBA = 0x20000;
     size_t start = 0, size = f.size();
     if (size > GBA && std::memcmp(f.data(), "SRAM", 4) == 0) { start = size - GBA; size = GBA; }
     std::shared_ptr<u8[]> copy(new u8[size ? size : 1]);
     std::memcpy(copy.get(), f.data() + start, size);
+    if (size > 4 && pksm::SavBDSP::isSave(copy.get(), size) && !pksm::SavBDSP(copy, size).checksumsValid()) { error = "This save's checksum is wrong, so it may be damaged."; return nullptr; }
     try
     {
         if (auto s = pksm::Sav::getSave(copy, size))

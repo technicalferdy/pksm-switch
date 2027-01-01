@@ -50,7 +50,7 @@ int main(int, char** v)
         change("nickname", "Rexy", {}, [](PKX& q) { Session::setNickname(q, "Rexy"); q.nicknamed(true); }); change("OT", "Bob", {}, [](PKX& q) { Session::setTrainerName(q, "Bob"); }); change("item", "50", {}, [&](PKX& q) { if (g3) static_cast<PK3&>(q).heldItem3(50); else q.heldItem(50); });
         change("TID", "777", {"shiny"}, [](PKX& q) { q.TID(777); }); if (!g3) { change("relearn 1", "10", {}, [](PKX& q) { q.relearnMove(0, Move(u16(10))); }); change("relearn 4", "12", {}, [](PKX& q) { q.relearnMove(3, Move(u16(12))); }); }
         change("met location", "77", {}, [](PKX& q) { q.metLocation(77); }); if (!g3) { change("met date", "20210909", {}, [](PKX& q) { q.metDate(Date(9, 9, 2021)); }); change("egg location", "66", {}, [](PKX& q) { q.eggLocation(66); }); change("egg date", "20220504", {}, [](PKX& q) { q.eggDate(Date(4, 5, 2022)); }); }
-        if (!now9) { change("pokerus", "1,4", {}, [](PKX& q) { q.pkrs(0x14); }); if (k != "pk8") change("hidden power", "5", {"IVs", "stats"}, [](PKX& q) { q.hpType(Type(u8(5))); }); }
+        if (!now9) { change("pokerus", "1,4", {}, [](PKX& q) { q.pkrs(0x14); }); if (k != "pk8" && k != "pb8") change("hidden power", "5", {"IVs", "stats"}, [](PKX& q) { q.hpType(Type(u8(5))); }); }
         if (k == "pk9") change("tera", "9", {}, [](PKX& q) { static_cast<PK9&>(q).teraTypeOverride(9); });
         for (u8 n = 0; n < (g3 ? 2 : 3); n++) if (p->abilities(n) != Ability::None) change("ability", p->abilities(n).localize(Language::ENG), {}, [n](PKX& q) { q.setAbility(n); });
         auto c = p->clone(); c->species(p->species()); Session::finish(*c); auto a = c->rawData(), b = p->rawData(); // writing back what was read must not change a byte

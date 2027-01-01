@@ -300,7 +300,7 @@ std::vector<App::Row> App::mainRows()
     if (Bank::kind(*p) != "pb7" && Bank::kind(*p) != "pa8") // those games have no held items
         v.push_back({"Held item", held3 ? s.itemName(held3) : "None", {}, [=, this, &sv] {
             std::vector<std::pair<int, std::string>> o; std::set<int> seen;
-            for (auto& [pouch, l] : sv.validItems()) if (pouch != Sav::Pouch::KeyItem && pouch != Sav::Pouch::Recipe && pouch != Sav::Pouch::RotomPower && pouch != Sav::Pouch::Donut) for (int i : l) if (i && seen.insert(i).second) if (auto n = s.itemName(i); !n.empty()) o.push_back({i, n});
+            for (auto& [pouch, l] : sv.validItems()) if (pouch != Sav::Pouch::KeyItem && pouch != Sav::Pouch::Recipe && pouch != Sav::Pouch::RotomPower && pouch != Sav::Pouch::Donut) for (int i : l) if (i && s.canHold(i) && seen.insert(i).second) if (auto n = s.itemName(i); !n.empty()) o.push_back({i, n});
             std::sort(o.begin(), o.end(), byName); o.insert(o.begin(), {0, "None"});
             choose("Held item", o, held3, [=, this](int i) { if (g3) static_cast<PK3*>(p)->heldItem3(u16(i)); else p->heldItem(u16(i)); pkChanged = true; }); }});
     v.push_back({"Ball", p->ball().localize(LANG), {}, [=, this, &sv] { std::vector<std::pair<int, std::string>> o; for (auto x : sv.availableBalls()) if (int(x)) o.push_back({int(x), x.localize(LANG)}); choose("Ball", o, int(p->ball()), [=, this](int i) { p->ball(Ball(u8(i))); pkChanged = true; }); }});
@@ -390,8 +390,8 @@ std::vector<App::Row> App::metRows()
     auto date = [this](const std::string& name, Date now, std::function<void(Date)> set) { return Row{name, dateText(now), {}, [=, this] {
         char b[16]; snprintf(b, sizeof b, "%04u%02u%02u", unsigned(now.year()), unsigned(now.month()), unsigned(now.day()));
         ask(name + ", as year, month, day: 20261231", now.year() && now.month() ? b : "", 8, true, [=, this](std::string t) { if (t.size() != 8 || t.find_first_not_of("0123456789") != std::string::npos) return; const int y = std::stoi(t.substr(0, 4)), m = std::stoi(t.substr(4, 2)), d = std::stoi(t.substr(6)); if (y < 2000 || y > 2099 || m < 1 || m > 12 || d < 1 || d > 31) { message = "That isn't a date PKSM can use."; return; } set(Date(u8(d), u8(m), u32(y))); pkChanged = true; }); }}; };
-    const auto all = Session::places(*p);
-    auto place = [&all, this](const std::string& name, u16 now, std::function<void(u16)> set) { std::string t = now ? "Place " + num(now) : "None"; for (auto& [i, n] : all) if (i == now) t = n; return Row{name, t, {}, [=, this] { auto o = Session::places(*pk); std::stable_sort(o.begin(), o.end(), [](auto& a, auto& b) { return a.second < b.second; }); o.insert(o.begin(), {0, "None"}); choose(name, o, now, [=, this](int i) { set(u16(i)); pkChanged = true; }); }}; };
+    const auto all = Session::places(*p); const u16 nowhere = k == "pb8" ? 0xFFFF : 0; // there, place 0 is a real one
+    auto place = [&all, this, nowhere](const std::string& name, u16 now, std::function<void(u16)> set) { const u16 none = nowhere; std::string t = now != none ? "Place " + num(now) : "None"; for (auto& [i, n] : all) if (i == now && now != none) t = n; return Row{name, t, {}, [=, this] { auto o = Session::places(*pk); std::stable_sort(o.begin(), o.end(), [](auto& a, auto& b) { return a.second < b.second; }); o.insert(o.begin(), {none, "None"}); choose(name, o, now, [=, this](int i) { set(u16(i)); pkChanged = true; }); }}; };
     v.push_back(place("Met at", p->metLocation(), [p](u16 x) { p->metLocation(x); }));
     if (g > Generation::THREE) v.push_back(date("Met on", p->metDate(), [p](Date d) { p->metDate(d); }));
     v.push_back({"Level met", num(p->metLevel()), [=, this](int d) { p->metLevel(u8(std::clamp(p->metLevel() + d, 0, 100))); pkChanged = true; }, [=, this] { askNumber("Level met", p->metLevel(), 100, [=, this](int64_t n) { p->metLevel(u8(n)); pkChanged = true; }); }});
@@ -793,7 +793,7 @@ void App::drawReport()
 // ---- tools
 std::vector<App::Row> App::toolRows()
 {
-    std::vector<Row> v; auto& sv = s.sav(); const int64_t top = sv.generation() == Generation::THREE ? 999999 : 9999999; const bool six = s.sixDigits(); const u32 all = u32(sv.SID()) << 16 | sv.TID(), id = six ? all % 1000000 : sv.TID(), sid = six ? all / 1000000 : sv.SID();
+    std::vector<Row> v; auto& sv = s.sav(); const int64_t top = sv.generation() == Generation::THREE || Bank::kind(*sv.emptyPkm()) == "pb8" ? 999999 : 9999999; const bool six = s.sixDigits(); const u32 all = u32(sv.SID()) << 16 | sv.TID(), id = six ? all % 1000000 : sv.TID(), sid = six ? all / 1000000 : sv.SID();
     v.push_back({"Money", num(s.view->money), {}, [this, top] { askNumber("Money", s.view->money, top, [this](int64_t n) { s.sav().money(u32(n)); s.view->money = u32(n); s.changed = true; }); }});
     if (const auto g = sv.generation(); g == Generation::THREE ? sv.version() == GameVersion::E : g != Generation::LGPE && Bank::kind(*sv.emptyPkm()) != "pa8")
     {

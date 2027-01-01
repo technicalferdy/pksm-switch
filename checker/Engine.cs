@@ -77,7 +77,7 @@ public static void Events(Stream s)
     var four = new byte[4]; uint Number() { s.ReadExactly(four); return BinaryPrimitives.ReadUInt32LittleEndian(four); }
     s.ReadExactly(four); var kind = Encoding.ASCII.GetString(four).TrimEnd('\0'); var which = Number(); var id = Number(); var gender = (byte)Number(); var language = (int)Number(); var version = (GameVersion)Number();
     var size = Number(); if (size > 64) throw new InvalidDataException("wrong name"); var nb = new byte[size]; s.ReadExactly(nb); var name = Encoding.UTF8.GetString(nb);
-    MysteryGift[] all = kind switch { "pk4" => EncounterEvent.MGDB_G4, "pk5" => EncounterEvent.MGDB_G5, "pk6" => EncounterEvent.MGDB_G6, "pk7" => EncounterEvent.MGDB_G7, "pb7" => EncounterEvent.MGDB_G7GG, "pk8" => EncounterEvent.MGDB_G8, "pa8" => EncounterEvent.MGDB_G8A, "pk9" => EncounterEvent.MGDB_G9, "pa9" => EncounterEvent.MGDB_G9A, _ => [] };
+    MysteryGift[] all = kind switch { "pk4" => EncounterEvent.MGDB_G4, "pk5" => EncounterEvent.MGDB_G5, "pk6" => EncounterEvent.MGDB_G6, "pk7" => EncounterEvent.MGDB_G7, "pb7" => EncounterEvent.MGDB_G7GG, "pk8" => EncounterEvent.MGDB_G8, "pa8" => EncounterEvent.MGDB_G8A, "pb8" => EncounterEvent.MGDB_G8B, "pk9" => EncounterEvent.MGDB_G9, "pa9" => EncounterEvent.MGDB_G9A, _ => [] };
     var o = new MemoryStream(); void Put(uint v) { var b = new byte[4]; BinaryPrimitives.WriteUInt32LittleEndian(b, v); o.Write(b); } void Text(string t) { var b = Encoding.UTF8.GetBytes(t); Put((uint)b.Length); o.Write(b); }
     var names = GameInfo.GetStrings("en").Species;
     if (which == uint.MaxValue)

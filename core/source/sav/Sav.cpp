@@ -48,6 +48,7 @@
 #include "sav/SavLGPE.hpp"
 #include "sav/SavORAS.hpp"
 #include "sav/SavPLA.hpp"
+#include "sav/SavBDSP.hpp"
 #include "sav/SavPT.hpp"
 #include "sav/SavRS.hpp"
 #include "sav/SavSUMO.hpp"
@@ -88,6 +89,11 @@ namespace pksm
 
     std::unique_ptr<Sav> Sav::buildSave(const std::shared_ptr<u8[]>& dt, size_t length)
     {
+        if (length >= 0xE9828 && SavBDSP::isSave(dt.get(), length))
+        {
+            auto ret = std::make_unique<SavBDSP>(dt, length);
+            return ret->checksumsValid() ? std::move(ret) : nullptr;
+        }
         switch (length)
         {
             case 0x6CC00:

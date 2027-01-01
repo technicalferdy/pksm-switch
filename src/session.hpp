@@ -27,7 +27,7 @@ public:
     void close();
     bool editable() const { return view && view->core() && !old(); }
     bool old() const { return kind == "pk1" || kind == "pk2"; } // Gen 1 and 2: look and copy out only, because their saves don't come out right yet
-    std::string locked() const { return editable() ? "" : old() ? "Gen 1 and 2 saves can be looked at and copied from, but not changed." : "This save can only be viewed for now. Changing Brilliant Diamond and Shining Pearl saves isn't supported yet."; }
+    std::string locked() const { return editable() ? "" : old() ? "Gen 1 and 2 saves can be looked at and copied from, but not changed." : "This save can only be viewed."; }
     pksm::Sav& sav() { return *view->core(); }
 
     // The party counts as one more game box, after the real ones. Let's Go keeps its party inside the boxes, so it has none.
@@ -90,6 +90,8 @@ public:
     void setCount(const Pouch&, const Line&, int count); // 0 removes it
     std::string addItem(const Pouch&, int item);
     bool sameGame(const pksm::PKX& pk) const { return Bank::kind(pk) == kind; } // same format as this save
+    bool canHold(int item) const;             // whether this game lets a Pokémon hold it
+    static bool canHold(const pksm::PKX&);    // whether it can hold anything
     std::string itemName(int id); // in this save's own item numbering
 
     static void setNickname(pksm::PKX&, const std::string&);
