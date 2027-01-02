@@ -11,6 +11,7 @@ struct SaveEntry
     uint64_t uid[2] = {0, 0}; // Switch: the user it belongs to
     std::string path;        // desktop: file to open; Switch: file name inside the save
     bool locked = false;     // it exists, but the console would not open it just now
+    bool added = false;      // a file the user picked on the SD card
 };
 struct BackupFile { std::string label, path; };
 
@@ -22,6 +23,7 @@ namespace platform
     void exit();
     std::string resources();  // folder holding fonts, artwork, i18n and personal
     std::string dataFolder(); // PKSM's own folder: the bank, backups and dumps
+    std::string card();       // the top of the SD card, ending in /
     std::vector<SaveEntry> listSaves();
     bool readSave(const SaveEntry&, std::vector<uint8_t>& out, std::string& error); // opens the save read-only
     bool writeSave(const SaveEntry&, const std::vector<uint8_t>& data, std::string& error); // only Session calls this, after its checks

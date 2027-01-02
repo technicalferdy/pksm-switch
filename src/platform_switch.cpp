@@ -138,6 +138,7 @@ uint32_t platform::buttons()
     map(HidNpadButton_AnyUp, BtnUp); map(HidNpadButton_AnyDown, BtnDown); map(HidNpadButton_AnyLeft, BtnLeft); map(HidNpadButton_AnyRight, BtnRight);
     return r;
 }
+std::string platform::card() { return "sdmc:/"; }
 std::vector<SaveEntry> platform::listSaves()
 {
     std::vector<SaveEntry> v;

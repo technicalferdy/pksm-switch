@@ -30,7 +30,7 @@ struct App
     void hit(Rect r, std::function<void()> f) { hits.push_back({r, std::move(f)}); }
 
     // ---- a list to choose from, on top of any screen
-    struct List { std::string title; std::vector<std::pair<int, std::string>> all; std::function<void(int)> done; std::string find; std::vector<int> shown; int at = 0; bool big = false; };
+    struct List { std::string title; std::vector<std::pair<int, std::string>> all; std::function<void(int)> done; std::string find; std::vector<int> shown; int at = 0; bool big = false, wide = false; std::function<void()> back = {}; std::string no = "Cancel"; };
     std::optional<List> list;
     void choose(std::string title, std::vector<std::pair<int, std::string>> options, int now, std::function<void(int)> done);
     void filterList();
@@ -147,6 +147,13 @@ struct App
     void bump(int d);
     void drawSettings();
 
+    // ---- saves kept anywhere on the SD card: see finder.cpp
+    void findSaves();
+    void addSave(const std::string& path);
+    void removeSave();
+    void browse(const std::string& dir, const std::string& at = "", bool all = false);
+    void search(const std::string& from);
+
     void openSave()
     {
         filters.clear(); group.clear(); corner.reset();
@@ -216,6 +223,8 @@ struct App
             const int n = saves.size();
             if (n && (dx || dy)) { int t = pick + dx + dy * 4; if (t >= 0 && t < n) pick = t; }
             if (b & BtnA) openSave();
+            else if (b & BtnY) browse(platform::card());
+            else if (b & BtnX) removeSave();
             if (b & BtnPlus) quit = true;
         }
         else if (screen == Menu)
@@ -382,7 +391,7 @@ struct App
         g.text("Choose a save to open", 32, 34, 28, WHITE, Left, true); g.text("PKSM-NX " VERSION, 1248, 34, 17, PALE, Right);
         g.round({32, 92, 760, 536}, 10, INDIGO); g.round({816, 92, 432, 536}, 10, INDIGO);
         g.text("Saves found", 52, 126, 20, WHITE, Left, true);
-        if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, then reopen PKSM.", 412, 376, 17, hex(0xbbd0fe), Center); }
+        if (saves.empty()) { g.text("No supported saves found.", 412, 340, 22, WHITE, Center, true); g.text("Start a game once so it has a save, or press Y to find one on the SD card.", 412, 376, 17, hex(0xbbd0fe), Center); }
         const int page = pick / 8, from = page * 8;
         for (int i = from; i < std::min<int>(saves.size(), from + 8); i++)
         {
@@ -399,7 +408,7 @@ struct App
         if (!saves.empty())
         {
             auto& s = saves[pick];
-            g.text(s.title, 836, 140, 24, WHITE, Left, true, 392); g.text("User: " + s.user, 836, 174, 17, hex(0xbbd0fe), Left, false, 392);
+            g.text(s.title, 836, 140, 24, WHITE, Left, true, 392); g.text(s.added ? s.path.substr(s.path.find('/') + 1) : "User: " + s.user, 836, 174, 17, hex(0xbbd0fe), Left, false, 392);
             g.round({836, 204, 392, 150}, 8, hex(0x1b257d));
             g.text("Opening a save is safe", 856, 232, 18, WHITE, Left, true);
             const char* t[] = {"Nothing is written until you choose", "Save. PKSM backs the save up first,", "then checks what it wrote."};
@@ -407,7 +416,8 @@ struct App
             cover(s, {948, 368, 168, 168});
             pill({836, 556, 392, 52}, "Load", true, [this] { openSave(); });
         }
-        hints({{"A", "Load"}, {"+", "Exit"}}, true);
+        if (!saves.empty() && saves[pick].added) hints({{"A", "Load"}, {"Y", "Find a save"}, {"X", "Take off"}, {"+", "Exit"}}, true);
+        else hints({{"A", "Load"}, {"Y", "Find a save"}, {"+", "Exit"}}, true);
     }
     void icon(int i, float x, float y)
     {

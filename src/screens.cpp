@@ -33,9 +33,9 @@ void App::pressList(uint32_t b)
 {
     auto& l = *list; const int n = l.shown.size();
     int d = (b & BtnDown ? 1 : 0) - (b & BtnUp ? 1 : 0);
-    if (l.big) d += ((b & BtnRight ? 1 : 0) - (b & BtnLeft ? 1 : 0)) * 11 + ((b & BtnR ? 1 : 0) - (b & BtnL ? 1 : 0)) * 22;
+    if (l.big) d += ((b & BtnRight ? 1 : 0) - (b & BtnLeft ? 1 : 0)) * 11 + ((b & BtnR ? 1 : 0) - (b & BtnL ? 1 : 0)) * (l.wide ? 11 : 22);
     if (d && n) l.at = std::abs(d) == 1 ? (l.at + d + n) % n : std::clamp(l.at + d, 0, n - 1);
-    if (b & BtnB) list.reset();
+    if (b & BtnB) { auto back = std::move(l.back); list.reset(); if (back) back(); }
     else if ((b & BtnY) && l.big) ask("Search: " + l.title, l.find, 24, false, [this](std::string t) { if (list) { list->find = t; filterList(); } });
     else if ((b & BtnA) && n) { auto done = std::move(l.done); const int v = l.all[l.shown[l.at]].first; list.reset(); done(v); }
 }
@@ -47,15 +47,15 @@ void App::drawList()
     g.text(l.title, x + 32, y + 40, 23, WHITE, Left, true, l.big ? w - 330 : w - 64);
     if (l.big) g.text(n ? num(l.at + 1) + " of " + num(n) : "", x + w - 32, y + 40, 17, PALE, Right);
     if (!n) g.text("Nothing matches \"" + l.find + "\"", 640, y + 280, 20, WHITE, Center);
-    const int per = l.big ? 22 : 10, from = l.at / per * per;
+    const bool two = l.big && !l.wide; const int per = two ? 22 : l.big ? 11 : 10, from = l.at / per * per;
     for (int i = from; i < std::min(n, from + per); i++)
     {
-        const int k = i - from; const float cw = l.big ? (w - 56) / 2 : w - 40; Rect r{x + (l.big ? 24 : 20) + (k / 11 && l.big ? cw + 8 : 0), y + 72 + (l.big ? k % 11 : k) * rh, cw, rh - 4};
+        const int k = i - from; const float cw = two ? (w - 56) / 2 : w - (l.big ? 48 : 40); Rect r{x + (l.big ? 24 : 20) + (k / 11 && two ? cw + 8 : 0), y + 72 + (two ? k % 11 : k) * rh, cw, rh - 4};
         if (i == l.at) g.round(r, 8, hex(0x8fecfb));
         g.text(l.all[l.shown[i]].second, r.x + 16, r.y + r.h / 2, 19, i == l.at ? BLACK : WHITE, Left, i == l.at, r.w - 32);
         hit(r, [this, i] { if (list) { list->at = i; pressList(BtnA); } });
     }
-    if (l.big) hints({{"A", "Choose"}, {"Y", "Search"}, {"LR", "Page"}, {"B", "Cancel"}}, true); else hints({{"A", "Choose"}, {"B", "Cancel"}}, true);
+    if (l.big) hints({{"A", "Choose"}, {"Y", "Search"}, {"LR", "Page"}, {"B", l.no}}, true); else hints({{"A", "Choose"}, {"B", l.no}}, true);
 }
 
 // ---- typing

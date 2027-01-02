@@ -28,6 +28,7 @@ bool platform::writeSave(const SaveEntry& s, const std::vector<uint8_t>& d, std:
 void platform::exit() {}
 std::string platform::resources() { return "romfs/"; }
 uint32_t platform::buttons() { return 0; }
+std::string platform::card() { const char* c = getenv("PKSM_CARD"); return c ? c : fs::current_path().string() + "/"; }
 std::vector<SaveEntry> platform::listSaves()
 {
     std::vector<SaveEntry> v;

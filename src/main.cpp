@@ -34,7 +34,7 @@ int main(int argc, char** argv)
             a.art = a.g.openArt(platform::dataFolder() + "art.pak") || a.g.openArt(platform::resources() + "art.pak"); // a whole set, if someone made one. Otherwise PKSM downloads them
             i18n::init(pksm::Language::ENG);
             if (!a.art) pictures::open(a.g, platform::resources() + "pictures.txt", platform::dataFolder());
-            a.loadSettings(); platform::playMusic(a.music); a.saves = platform::listSaves();
+            a.loadSettings(); platform::playMusic(a.music); a.findSaves();
             updates::open(argc ? argv[0] : nullptr, VERSION);
             a.offerPictures(); if (a.lookForUpdates) updates::look(); a.tellUpdate = updates::state() == updates::Ready;
             if (argc > 1 && std::string(argv[1]) == "--updated") a.say("Updated to PKSM-NX " VERSION);

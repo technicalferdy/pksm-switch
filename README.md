@@ -18,6 +18,7 @@ Keep a backup from a save manager such as JKSV too. Going online with edited Pok
 
 - Getting the Pokémon pictures, and new versions of itself, over Wi-Fi
 - Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
+- Adding a save from anywhere on the SD card with Y on the first screen, such as an emulator's. It is edited where it is, and X takes it off the screen again
 - Each game's HOME Menu icon, or your own picture from `/switch/pksm/icons`, named after the save, such as `Black 2.png`
 - Storage: your party and boxes beside a bank. Move, copy, release, swap boxes, pick up several at once (ZL), filter (ZR), sort, and save a Pokémon to a file
 - Banks: as many as you like, up to 500 boxes each, with names for banks and their boxes

@@ -11,7 +11,9 @@ static std::string folderOf(const SaveEntry& s)
 {
     std::string t; for (char c : s.title) if (isalnum((unsigned char)c) || c == ' ' || c == '-') t += c;
     char id[64]; snprintf(id, sizeof id, " %016llX%016llX", (unsigned long long)s.uid[0], (unsigned long long)s.uid[1]);
-    return platform::dataFolder() + "backups/" + t + (s.app ? id : "");
+    // Saves from different folders can have the same name, so each of those gets a number from its place
+    uint32_t h = 2166136261u; for (char c : s.path) h = (h ^ uint8_t(c)) * 16777619u; char place[16]; snprintf(place, sizeof place, " %08X", unsigned(h));
+    return platform::dataFolder() + "backups/" + t + (s.app ? id : s.added ? place : "");
 }
 static std::string nameOf(const SaveEntry& s) { return s.path.substr(s.path.find_last_of('/') + 1); }
 
