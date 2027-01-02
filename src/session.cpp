@@ -719,6 +719,8 @@ std::unique_ptr<PKX> Session::convert(const PKX& pk, std::string& e)
         if (!s.availableAbilities().count(c->ability())) c->setAbility(0);
         if (!s.availableBalls().count(c->ball())) c->ball(Ball::Poke);
     }
+    // Let's Go's moves to be reminded of don't count anywhere else, and nothing goes back there, so drop them as Pokémon HOME does.
+    if (Bank::kind(pk) == "pb7") for (u8 i = 0; i < 4; i++) c->relearnMove(i, Move::None);
     { // What the core leaves out: its size, the ribbon on show, and the level it obeys at
         const auto &was = details::where(pk), &now = details::where(*c); auto from = pk.rawData(); auto to = c->rawData(); const std::string k = Bank::kind(pk);
         if (now.height && was.height) { to[now.height] = from[was.height]; to[now.weight] = from[was.weight]; if (now.scale) to[now.scale] = from[was.scale ? was.scale : was.height]; }
