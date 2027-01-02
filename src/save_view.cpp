@@ -35,7 +35,7 @@ std::vector<uint8_t> SaveView::exportFile()
     auto* s = core();
     s->finishEditing();
     std::vector<uint8_t> out = header;
-    out.insert(out.end(), s->rawData().get(), s->rawData().get() + s->getLength());
+    out.insert(out.end(), s->rawData().get(), s->rawData().get() + s->getEntireLengthIncludingFooter()); // with what an emulator put after the save
     s->beginEditing();
     return out;
 }
