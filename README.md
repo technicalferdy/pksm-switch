@@ -14,13 +14,13 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.13)
+## What works (0.14)
 
 - Getting the Pokémon pictures, and new versions of itself, over Wi-Fi
 - Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
 - Adding a save from anywhere on the SD card with Y on the first screen, such as an emulator's. It is edited where it is, and X takes it off the screen again
 - Each game's HOME Menu icon, or your own picture from `/switch/pksm/icons`, named after the save, such as `Black 2.png`
-- Storage: your party and boxes beside a bank. Move, copy, release, swap boxes, pick up several at once (ZL), filter (ZR), sort, and save a Pokémon to a file
+- Storage: your party and boxes beside a bank. Move, copy, release, swap boxes, select several at once (ZL) to move, copy, release or save to files, filter (ZR), search every box of the game and the bank, sort, and save a Pokémon to a file
 - Banks: as many as you like, up to 500 boxes each, with names for banks and their boxes
 - Bringing Pokémon from one game into another, where PKSM-Core knows the way. PKSM asks first
 - New Pokémon in any empty slot, under the open save's own trainer name, ID, secret ID, gender and language
@@ -30,6 +30,7 @@ Keep a backup from a save manager such as JKSV too. Going online with edited Pok
 - Tools: money, Battle Points, League Points or coins, trainer name and IDs, every TM, one of every Pokémon, complete the Pokédex, change many Pokémon at once, and add Pokémon files from `/switch/pksm/inject`
 - Scarlet and Violet: unlock fly locations, TM recipes, clothing, ride upgrades and more
 - Naming the game's own boxes
+- Starting the game straight from PKSM, after saving (Y in the menu). Not yet tried on a console
 - Scripts: FlagBrew's 990 scripts for older games, from Tools. Add your own `.c` or `.pksm` files to `/switch/pksm/scripts`. A script that fails or is stopped changes nothing
 - Events: PKHeX's collection of event Pokémon for the open game
 - Legality checks for one Pokémon or a whole box, by PKHeX's rules. PKHeX runs inside the app

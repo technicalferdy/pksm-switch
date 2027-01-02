@@ -43,6 +43,7 @@ public:
     // These return "" or a reason they were refused. Nothing changes when refused.
     std::string move(Place from, Place to, bool convert = false); // swaps when the target is taken
     std::string copy(Place from, Place to, bool convert = false);
+    std::string releaseGroup(const std::vector<Place>&); // all in one box
     std::string moveGroup(const std::vector<Place>& from, const std::vector<Place>& to, bool copies);
     bool wouldConvert(Place from, Place to) const; // it would have to become another game's format
     std::string gameName(Place) const;             // the game a Pokémon is from

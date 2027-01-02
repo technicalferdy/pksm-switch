@@ -107,10 +107,11 @@ void App::actions()
     const Mon m = mons[side][slot]; const Place at = here(); std::vector<std::pair<int, std::string>> o;
     if (m.empty) o.push_back({10, "New Pokémon"});
     if (!m.empty) { o.push_back({1, "Copy"}); o.push_back({2, "Release"}); o.push_back({7, "Check legality"}); o.push_back({9, "Make legal"}); o.push_back({3, "Save to a file on the SD card"}); }
-    o.push_back({11, "Pick up several"}); o.push_back({12, "Box tools"});
+    o.push_back({11, "Select several"}); o.push_back({13, "Search every box"}); o.push_back({12, "Box tools"});
     choose(m.empty ? "Empty slot" : m.egg ? "Egg" : m.nickname, o, 0, [this, at, m](int i) {
         if (i == 11) { startGroup(); return; }
         if (i == 12) { boxTools(); return; }
+        if (i == 13) { offerFind(); return; }
         if (auto e = blocked(); !e.empty()) { message = e; return; }
         if (i == 7) if (auto p = s.get(at)) checkOne(*p);
         if (i == 10) create();
@@ -190,15 +191,49 @@ void App::filterMenu()
 {
     std::vector<std::pair<int, std::string>> o; for (size_t i = 0; i < filters.size(); i++) o.push_back({int(i), "Remove: " + std::string(filters[i].invert ? "not " : "") + filters[i].name});
     if (filters.empty()) { addFilter(); return; }
-    o.push_back({100, "Add another"}); o.push_back({101, "Clear them all"});
-    choose("Filter", o, 100, [this](int i) { if (i == 100) { addFilter(); return; } if (i == 101) filters.clear(); else filters.erase(filters.begin() + i); loadBoxes(); });
+    o.push_back({102, "Find these in every box"}); o.push_back({100, "Add another"}); o.push_back({101, "Clear them all"});
+    choose("Filter", o, 100, [this](int i) { if (i == 100) { addFilter(); return; } if (i == 102) { findAll(filters); return; } if (i == 101) filters.clear(); else filters.erase(filters.begin() + i); loadBoxes(); });
+}
+void App::offerFind() { findNext = true; addFilter(); if (!list) findNext = false; }
+void App::findAll(std::vector<Filter> want)
+{
+    work("Looking through every box.", [this, want] {
+        std::vector<Place> at; std::vector<std::pair<int, std::string>> o; bool more = false;
+        for (int k = 1; k >= 0; k--) for (int b = 0; b < boxes(k); b++)
+        {
+            const bool party = k && b == s.partyBox(); if (party && Bank::kind(*s.sav().emptyPkm()) == "pb7") continue; // in Let's Go they are in a box as well
+            for (int i = 0; i < (party ? 6 : 30); i++)
+            {
+                const Place p{k == 0, b, i}; auto x = s.get(p); if (!x) continue;
+                bool fits = true; for (auto& f : want) if (f.fits(*x) == f.invert) { fits = false; break; }
+                if (!fits) continue; if (at.size() >= 2000) { more = true; continue; }
+                const Mon m = describe(*x); const std::string name = x->species().localize(LANG);
+                o.push_back({int(at.size()), (m.egg ? name + " egg" : lower(m.nickname) == lower(name) ? name : m.nickname + " (" + name + ")") + ", Lv. " + num(x->level()) + (x->shiny() ? ", shiny" : "") + "  -  " + (k ? "" : "Bank, ") + boxName(k, b) + ", slot " + num(i + 1)}); at.push_back(p);
+            }
+        }
+        std::string t; for (auto& f : want) t += (t.empty() ? "" : ", ") + std::string(f.invert ? "not " : "") + f.name;
+        if (at.empty()) { message = "Nothing in the game or this bank matches: " + t + "."; return; }
+        choose(num(at.size()) + (more ? " or more" : "") + " found: " + t, o, 0, [this, at](int i) { side = at[i].bank ? 0 : 1; box[side] = at[i].box; slot = at[i].slot; screen = Storage; loadBoxes(); });
+        list->big = list->wide = true;
+    });
+}
+void App::blockMenu()
+{
+    std::vector<Place> v; int shiny = 0; for (int i = 0; i < 30; i++) if (inBlock(side, i) && !mons[side][i].empty && !faint[side][i]) { v.push_back({side == 0, box[side], i}); if (auto p = s.get(v.back())) shiny += p->shiny(); }
+    if (v.empty()) { say(filters.empty() ? "There are no Pokémon in there" : "Nothing in there fits the filter"); return; }
+    const std::string n = num(v.size()) + " Pokémon", which = n + (filters.empty() ? "" : " that fit the filter");
+    choose(which, {{1, "Save them to files on the SD card"}, {2, "Release them"}}, 1, [=, this](int i) {
+        if (i == 1) { int done = 0; std::string e, w; for (auto& p : v) { e = s.dump(p, w); if (!e.empty()) break; done++; } corner.reset(); message = e.empty() ? n + " saved in the dumps folder, in PKSM's folder." : e + " " + num(done) + " were written."; }
+        if (i == 2) sure("Release " + which + "?" + (shiny ? " " + num(shiny) + (shiny == 1 ? " is shiny." : " are shiny.") : ""), "Release " + n, [=, this] { const auto e = s.releaseGroup(v); if (e.empty()) { corner.reset(); if (s.note.empty()) say("Released. It's final once you save"); } show(e); });
+    });
 }
 void App::addFilter()
 {
+    const bool find = findNext; findNext = false;
     if (!s.view->core()) { message = s.locked(); return; }
-    auto add = [this](std::string n, std::function<bool(const PKX&)> f) { choose(n, {{0, "Show these"}, {1, "Hide these"}}, 0, [=, this](int i) { filters.push_back({n, f, i == 1}); loadBoxes(); }); };
+    auto add = [this, find](std::string n, std::function<bool(const PKX&)> f) { if (find) { findAll({{n, f, false}}); return; } choose(n, {{0, "Show these"}, {1, "Hide these"}, {2, "Find these in every box"}}, 0, [=, this](int i) { if (i == 2) { findAll({{n, f, false}}); return; } filters.push_back({n, f, i == 1}); loadBoxes(); }); };
     auto pick = [this](const std::string& title, std::vector<std::pair<int, std::string>> v, std::function<void(int, std::string)> f) { std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second < b.second; }); choose(title, v, 0, [v, f](int i) { for (auto& [k, n] : v) if (k == i) { f(i, n); return; } }); };
-    choose("Show only", {{0, "Species"}, {1, "Type"}, {2, "Move"}, {3, "Ability"}, {4, "Nature"}, {5, "Held item"}, {6, "Ball"}, {7, "Shiny"}, {8, "Gender"}, {9, "Level or higher"}, {10, "Perfect IVs, or more"}, {11, "Caught by this save's trainer"}, {12, "Eggs"}}, 0, [=, this](int i) {
+    choose(find ? "Search every box for" : "Show only", {{13, "Name"}, {0, "Species"}, {1, "Type"}, {2, "Move"}, {3, "Ability"}, {4, "Nature"}, {5, "Held item"}, {6, "Ball"}, {7, "Shiny"}, {8, "Gender"}, {9, "Level or higher"}, {10, "Perfect IVs, or more"}, {11, "Caught by this save's trainer"}, {12, "Eggs"}}, find ? 13 : 0, [=, this](int i) {
         auto& sv = s.sav(); std::vector<std::pair<int, std::string>> v;
         if (i == 0) { for (auto x : s.species()) if (int(x)) v.push_back({int(x), x.localize(LANG)}); pick("Species", v, [add](int k, std::string n) { add(n, [k](const PKX& p) { return int(p.species()) == k; }); }); }
         if (i == 1) { for (int t = 0; t < 18; t++) v.push_back({t, Type(u8(t)).localize(LANG)}); pick("Type", v, [add](int k, std::string n) { add(n + " type", [k](const PKX& p) { return int(p.type1()) == k || int(p.type2()) == k; }); }); }
@@ -212,6 +247,7 @@ void App::addFilter()
         if (i == 9) askNumber("Level", 50, 100, [add](int64_t n) { add("Level " + num(n) + " or higher", [n](const PKX& p) { return p.level() >= n; }); });
         if (i == 10) askNumber("How many perfect IVs, or more?", 3, 6, [add](int64_t n) { add(num(n) + " perfect IVs or more", [n](const PKX& p) { int c = 0; for (int x : describe(p).ivs) c += x == 31; return c >= n; }); });
         if (i == 11) { const int t = sv.TID(), d = sv.SID(); const std::string n = sv.otName(); add("Caught by " + n, [=](const PKX& p) { return p.TID() == t && p.SID() == d && p.otName() == n; }); }
+        if (i == 13) ask("Part of its nickname or species name", "", 12, false, [add](std::string t) { if (t.empty()) return; const std::string l = lower(t); add("Name has \"" + t + "\"", [l](const PKX& p) { return lower(p.nickname()).find(l) != std::string::npos || lower(p.species().localize(LANG)).find(l) != std::string::npos; }); });
         if (i == 12) add("Eggs", [](const PKX& p) { return p.egg(); });
     });
 }

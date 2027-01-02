@@ -249,6 +249,16 @@ std::string Session::release(Place p)
     if (!p.bank && p.box == partyBox() && sav().partyCount() < 2) return "You need at least one Pokémon in your party.";
     put(p, nullptr); return "";
 }
+std::string Session::releaseGroup(const std::vector<Place>& v)
+{
+    if (v.empty()) return "";
+    if (!v[0].bank && v[0].box == partyBox()) return "Party Pokémon have to be released one at a time.";
+    if (!inside && !v[0].bank) return inRow(false, [&] { inside = true; return releaseGroup(v); }); // in Let's Go the gaps close after the last one, not in between
+    for (auto& p : v) if (auto e = check(p, nullptr); !e.empty()) return e;
+    const auto inParty = [&](const Place& p) { if (p.bank || kind != "pb7") return false; for (u8 k = 0; k <= PARTNER; k++) if (row(sav()).partyBoxSlot(k) == p.box * 30 + p.slot) return true; return false; };
+    for (auto& p : v) if (inParty(p)) note = "Your party stayed"; else if (get(p)) put(p, nullptr);
+    return "";
+}
 std::string Session::clearBox(bool inBank, int box)
 {
     if (!inBank && box == partyBox()) return "The party can't be emptied.";
@@ -326,8 +336,9 @@ std::string Session::dump(Place p, std::string& where)
     auto x = get(p); if (!x) return "There's nothing in that slot.";
     char n[96]; snprintf(n, sizeof n, "%04d %08X.%s", int(x->species()), unsigned(x->PID()), Bank::kind(*x).c_str());
     where = std::string("dumps/") + n;
-    auto r = x->rawData();
-    return writeFile(platform::dataFolder() + where, {r.begin(), r.end()}) ? "" : "The file could not be written to the SD card.";
+    const auto r = x->rawData(); const std::vector<uint8_t> d(r.begin(), r.end()); std::vector<uint8_t> was;
+    for (int i = 2; i < 100 && readFile(platform::dataFolder() + where, was) && was != d; i++) { snprintf(n, sizeof n, "%04d %08X %d.%s", int(x->species()), unsigned(x->PID()), i, Bank::kind(*x).c_str()); where = std::string("dumps/") + n; } // another one of the same is kept too
+    return writeFile(platform::dataFolder() + where, d) ? "" : "The file could not be written to the SD card.";
 }
 
 // ---- writing back

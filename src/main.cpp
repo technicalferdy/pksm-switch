@@ -25,7 +25,7 @@ int main(int argc, char** argv)
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_Window* win = SDL_CreateWindow("PKSM-NX", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, 0);
     SDL_Renderer* ren = win ? SDL_CreateRenderer(win, -1, flags) : nullptr;
-    int code = 1;
+    int code = 1; uint64_t game = 0;
     if (ren)
     {
         App a;
@@ -94,6 +94,7 @@ int main(int argc, char** argv)
                 }
             }
         }
+        game = a.startGame;
         crash::step("closing: music"); platform::stopMusic();
         crash::step("closing: pictures"); pictures::stop(); updates::stop(); a.g.close();
         crash::step("closing: save");
@@ -103,7 +104,8 @@ int main(int argc, char** argv)
     crash::step("closing: SDL"); SDL_Quit();
     crash::step("closing: console services"); platform::exit();
     crash::step("closing: checker"); builtin::stop();
-    updates::finish();
+    if (game) { crash::step("starting the game"); platform::startGame(game); } // a waiting update goes in the next time PKSM closes by itself
+    else updates::finish();
     crash::step("closed");
     return code;
 }

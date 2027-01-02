@@ -1,6 +1,6 @@
 // The app: shared drawing, the save picker, the menu and storage. The other screens are in screens.cpp. GPLv3, like PKSM.
 #pragma once
-#define VERSION "0.13.2"
+#define VERSION "0.14.0"
 #include "gfx.hpp"
 #include "legality.hpp"
 #include "session.hpp"
@@ -82,13 +82,16 @@ struct App
     // several at once: first a corner is marked, then the whole block is in hand
     std::optional<Place> corner; std::vector<Place> group; int groupX = 0, groupY = 0;
     bool inBlock(int k, int i) const { if (!corner || corner->bank != (k == 0) || corner->box != box[k] || side != k) return false; const int a = corner->slot, b = slot; return i % 6 >= std::min(a % 6, b % 6) && i % 6 <= std::max(a % 6, b % 6) && i / 6 >= std::min(a / 6, b / 6) && i / 6 <= std::max(a / 6, b / 6); }
+    struct Filter { std::string name; std::function<bool(const pksm::PKX&)> fits; bool invert = false; };
     void startGroup();
+    void blockMenu(); // what else can be done with the marked block
+    void findAll(std::vector<Filter>); // everything that fits, in every box of the game and the bank
+    bool findNext = false; void offerFind(); // asks what to look for
     void dropGroup();
     void boxTools();
     void sortMenu();
     void banks();
     // filters: what doesn't fit is drawn faintly
-    struct Filter { std::string name; std::function<bool(const pksm::PKX&)> fits; bool invert = false; };
     std::vector<Filter> filters; bool faint[2][30] = {};
     void filterMenu();
     void addFilter();
@@ -179,6 +182,15 @@ struct App
         if (!s.dirty()) { say("There's nothing to save yet."); return; }
         choose(s.changed ? "Save your changes to " + s.view->game + "?" : "Save your bank?", {{0, "Cancel"}, {1, s.changed ? "Back up, then save" : "Save the bank"}}, 1, [this, then](int i) { if (i) saveNow(then); });
     }
+    // closes PKSM and starts the game this save belongs to
+    uint64_t startGame = 0;
+    bool canPlay() const { return !saves.empty() && saves[pick].app && platform::canStartGame(); }
+    void play()
+    {
+        if (!canPlay()) return; const std::string n = saves[pick].title; auto go = [this] { message.clear(); startGame = saves[pick].app; quit = true; };
+        if (!s.dirty()) { choose("Close PKSM and start " + n + "?", {{0, "Stay here"}, {1, "Start the game"}}, 1, [go](int i) { if (i) go(); }); return; }
+        choose("Start " + n + "? You have unsaved changes", {{0, "Stay here"}, {1, "Save them, then start the game"}, {2, "Start without saving"}}, 1, [this, go](int i) { if (i == 1) saveNow(go); if (i == 2) go(); });
+    }
     void leaveSave()
     {
         auto out = [this] { s.close(); held.reset(); screen = Picker; };
@@ -232,6 +244,7 @@ struct App
             int c = std::clamp(menu % 2 + dx, 0, 1), r = std::clamp(menu / 2 + dy, 0, 2); menu = r * 2 + c;
             if (b & BtnA) openScreen(menu);
             else if (b & BtnX) askSave();
+            else if (b & BtnY) play();
             else if (b & BtnB) leaveSave();
         }
         else if (screen == Storage)
@@ -244,6 +257,7 @@ struct App
                 if (!corner && (b & (BtnL | BtnR))) turn(side, b & BtnR ? 1 : -1);
                 if (b & BtnA) { if (corner) startGroup(); else dropGroup(); }
                 if ((b & BtnX) && corner) { copying = true; startGroup(); }
+                else if ((b & BtnY) && corner) blockMenu();
                 if (b & BtnB) { corner.reset(); group.clear(); }
                 return;
             }
@@ -450,7 +464,7 @@ struct App
             hit(r, [this, i] { openScreen(i); });
         }
         pill({476, 552, 772, 52}, "Save changes", true, [this] { askSave(); }, s.dirty());
-        hints({{"A", "Select"}, {"X", "Save changes"}, {"B", "Back"}}, false);
+        if (canPlay()) hints({{"A", "Select"}, {"X", "Save changes"}, {"Y", "Play"}, {"B", "Back"}}, false); else hints({{"A", "Select"}, {"X", "Save changes"}, {"B", "Back"}}, false);
     }
     void boxBar(float x, const std::string& name, int k0)
     {
@@ -507,7 +521,7 @@ struct App
         const bool on = !m.empty;
         std::pair<const char*, std::function<void()>> b[] = {{on ? "Edit" : "New Pokémon", [this] { edit(); }}, {held ? "Put back" : "Move", [this] { if (held) held.reset(); else { editing = false; pressSlot(); } }}, {"Copy", [this] { startCopy(); }}, {"More", [this] { actions(); }}, {"Save changes", [this] { askSave(); }}};
         for (int i = 0; i < 5; i++) pill({32.f + i * 246, 536, 232, 56}, b[i].first, i == 4, b[i].second, i == 4 ? s.dirty() : i == 3 || (i == 0 && !held) || on);
-        if (corner) hints({{"A", "Pick these up"}, {"X", "Copy these"}, {"B", "Cancel"}}, false);
+        if (corner) hints({{"A", "Pick these up"}, {"X", "Copy these"}, {"Y", "Release or save to files"}, {"B", "Cancel"}}, false);
         else if (!group.empty()) hints({{"A", "Put them here"}, {"LR", "Change box"}, {"B", "Cancel"}}, false);
         else if (held) hints({{"A", copying ? "Put the copy here" : "Put it here"}, {"LR", "Change box"}, {"B", "Cancel"}}, false);
         else if (editing) hints({{"A", on ? "Edit" : "New Pokémon"}, {"X", "More"}, {"ZL", "Several"}, {"ZR", "Filter"}, {"LR", "Change box"}, {"B", "Back"}}, false);

@@ -17,6 +17,8 @@ void platform::inBackground(int) {}
 void platform::keepAwake(bool) {}
 bool platform::canRestart() { return true; }
 void platform::startNext(const std::string& f) { printf("Would start %s now\n", f.c_str()); }
+bool platform::canStartGame() { return true; }
+void platform::startGame(uint64_t app) { printf("Would start game %016llX now\n", (unsigned long long)app); }
 void platform::holdHome(bool) {}
 std::string platform::dataFolder() { return "data/"; }
 bool platform::askText(const std::string&, std::string&, int, bool) { return false; }

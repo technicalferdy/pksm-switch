@@ -97,6 +97,14 @@ void platform::inBackground(int worker)
 void platform::keepAwake(bool on) { appletSetMediaPlaybackState(on); appletSetCpuBoostMode(on ? ApmCpuBoostMode_FastLoad : ApmCpuBoostMode_Normal); }
 bool platform::canRestart() { return envHasNextLoad(); }
 void platform::startNext(const std::string& f) { envSetNextLoad(f.c_str(), ("\"" + f + "\" --updated").c_str()); }
+bool platform::canStartGame() { const auto t = appletGetAppletType(); return t == AppletType_Application || t == AppletType_SystemApplication; } // not from the Album
+extern "C" { extern u32 __nx_applet_exit_mode; }
+void platform::startGame(uint64_t app)
+{
+    if (R_FAILED(appletRequestLaunchApplication(app, nullptr))) return; // then PKSM just closes as usual
+    __nx_applet_exit_mode = 1; // so the Homebrew Menu doesn't come back in between
+    for (int i = 0; i < 300 && appletMainLoop(); i++) svcSleepThread(10'000'000); // the console asks PKSM to close, then starts the game
+}
 void platform::holdHome(bool on) { if (on) appletBeginBlockingHomeButton(0); else appletEndBlockingHomeButton(); }
 std::string platform::dataFolder() { return "sdmc:/switch/pksm/"; }
 bool platform::askText(const std::string& title, std::string& text, int maxLength, bool numbers)
