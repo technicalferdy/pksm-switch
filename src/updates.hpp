@@ -15,6 +15,7 @@ namespace updates
     std::string latest();     // the newer version's number
     std::string trouble();    // why it failed
     int percent();
+    void restartAfter();      // start the new version straight away once this one has closed
     void finish();            // the very last thing PKSM does, when it has closed its own file
     bool newer(const std::string& a, const std::string& b);
 }

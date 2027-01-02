@@ -54,7 +54,7 @@ Limits for now:
 - Gen 1 and 2 saves can be viewed and copied from.
 - Let's Go keeps its Pokémon in one list without gaps, so they close up after a move. Party members also show in their box, with a P. Your partner can't leave your party or the game.
 - A converted Pokémon has no Pokémon HOME record, so PKHeX may not call it legal.
-- Legends: Arceus can't exchange Pokémon with Brilliant Diamond and Shining Pearl yet.
+Pokémon from Legends: Arceus can go to Brilliant Diamond and Shining Pearl, but not the other way round yet.
 - Eggs can be checked but not fixed.
 
 Left out from the 3DS version: QR codes (the Switch has no camera), GPSS sharing, the four scripts that need a 3DS or a server, and menus in other languages.

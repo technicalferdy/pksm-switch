@@ -680,11 +680,13 @@ void App::drawDownload()
     const uint32_t spent = t - downloadSince; const int done = at - downloadFrom; std::string left = "Working out how long it takes";
     if (spent > 8000 && done > 0) { const uint32_t m = uint32_t(uint64_t(spent) * (all - at) / done / 60000); left = m ? "About " + num(m + 1) + " minutes left" : "Less than a minute left"; }
     g.text(left, 1060, 334, 18, WHITE, Right);
-    const char* words[2][2] = {{"The new version goes in when you close PKSM-NX.", "The one you have now is kept as a backup."}, {"They come straight from PokeAPI and PKHeX on GitHub, about 375 MB, just this once.", "You can stop at any time. What has arrived is kept, and it goes on from there."}};
+    const char* words[2][2] = {{canRestart() ? "PKSM-NX restarts by itself when this is done." : "The new version goes in when you close PKSM-NX.", "The version you have now is kept as a backup."}, {"They come straight from PokeAPI and PKHeX on GitHub, about 375 MB, just this once.", "You can stop at any time. What has arrived is kept, and it goes on from there."}};
     for (int i = 0; i < 2; i++) g.text(words[art][i], 640, 396 + i * 30, 18, PALE, Center);
     pill({500, 462, 280, 46}, art ? "Do it later" : "Stop", true, [this] { stopDownload(); });
     hints({{"B", art ? "Do it later" : "Stop"}}, true);
 }
+// The checker can only be closed by leaving through the HOME Menu, so after it has run PKSM can't start itself again.
+bool App::canRestart() { return !s.dirty() && !builtin::used() && platform::canRestart(); }
 void App::offerUpdate()
 {
     const std::string n = updates::latest();
@@ -701,7 +703,11 @@ void App::pumpUpdates()
     if (st == updates::Found && !askedForUpdate) { if (updates::latest() == skipVersion) { tellUpdate = false; return; } if (screen != Picker) return; }
     tellUpdate = false;
     if (st == updates::Found) offerUpdate();
-    if (st == updates::Ready) message = "PKSM-NX " + updates::latest() + " is ready. It goes in when you close PKSM-NX, and your saves, banks and settings stay as they are. Press + on the first screen to close it.";
+    if (st == updates::Ready)
+    {
+        if (askedForUpdate && canRestart()) { updates::restartAfter(); quit = true; }
+        else message = "PKSM-NX " + updates::latest() + " is ready. " + (s.dirty() ? "Save your changes first. " : "") + "It goes in when you close PKSM-NX, and your saves, banks and settings stay as they are. Press + on the first screen to close it, then open it again.";
+    }
     if (st == updates::UpToDate && askedForUpdate) message = "PKSM-NX " VERSION " is the latest version.";
     if (st == updates::Failed && askedForUpdate) message = updates::trouble(); // when it looked by itself, no news is fine
     askedForUpdate = false;

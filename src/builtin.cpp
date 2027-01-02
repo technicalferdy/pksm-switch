@@ -6,7 +6,7 @@
 #include <unistd.h>
 extern "C" { const char* pkhex_start(void); const char* pkhex_ask(const void*, int, const void**, int*); void pkhex_stop(void); }
 // Exists only while the checker starts. Still there the next time PKSM opens means that starting it ended the program.
-static const char* FLAG = "sdmc:/switch/pksm/checker-starting"; static bool running = false, broken = false;
+static const char* FLAG = "sdmc:/switch/pksm/checker-starting"; static bool running = false, broken = false, touched = false;
 bool builtin::made() { return true; }
 const char* builtin::version() { return PKHEX_VERSION; }
 bool builtin::there()
@@ -23,13 +23,14 @@ std::string builtin::ask(const std::string& request, std::string& answer)
     if (!running)
     {
         crash::step("checker: starting"); if (FILE* f = fopen(FLAG, "wb")) fclose(f);
-        e = pkhex_start(); if (e) broken = true; else running = true;
+        touched = true; e = pkhex_start(); if (e) broken = true; else running = true;
         remove(FLAG); crash::step(e ? e : "checker: started");
     }
     const void* d = nullptr; int n = 0; if (!e) e = pkhex_ask(request.data(), int(request.size()), &d, &n);
     chdir("sdmc:/"); appletSetCpuBoostMode(ApmCpuBoostMode_Normal); if (!e) { answer.assign(static_cast<const char*>(d), n); return ""; }
     crash::step(e); return std::string("The built-in checker had a problem. ") + e;
 }
+bool builtin::used() { return touched; }
 void builtin::stop() { if (running) pkhex_stop(); running = false; }
 #else
 bool builtin::made() { return false; }
@@ -37,5 +38,6 @@ const char* builtin::version() { return ""; }
 bool builtin::there() { return false; }
 void builtin::allow() {}
 std::string builtin::ask(const std::string&, std::string&) { return "This build has no checker of its own."; }
+bool builtin::used() { return false; }
 void builtin::stop() {}
 #endif

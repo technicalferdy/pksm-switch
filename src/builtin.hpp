@@ -8,5 +8,6 @@ namespace builtin
     const char* version(); // of PKHeX
     void allow();   // the user wants it again after it failed to start
     std::string ask(const std::string& request, std::string& answer); // "" when it worked. The first time takes a few seconds
+    bool used();    // it was started since PKSM opened
     void stop();    // last of all, before the program ends
 }

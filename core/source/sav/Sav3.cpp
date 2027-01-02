@@ -214,14 +214,20 @@ namespace pksm
             LittleEndian::convertFrom<u16>(&data[ofs + 0xFF6], chk);
         }
 
-        // Hall of Fame Checksums
+        // Hall of Fame checksums. Until the game has used these sectors they are blank (all 0 or
+        // 0xFF) and carry no checksum, so they have to stay exactly as they are
+        for (int ofs : {0x1C000, 0x1D000})
         {
-            u16 chk = calculateChecksum({&data[0x1C000], SIZE_BLOCK_USED});
-            LittleEndian::convertFrom<u16>(&data[0x1CFF4], chk);
-        }
-        {
-            u16 chk = calculateChecksum({&data[0x1D000], SIZE_BLOCK_USED});
-            LittleEndian::convertFrom<u16>(&data[0x1DFF4], chk);
+            bool used = false;
+            for (int i = 0; i < SIZE_BLOCK && !used; i++)
+            {
+                used = data[ofs + i] != 0 && data[ofs + i] != 0xFF;
+            }
+            if (used)
+            {
+                u16 chk = calculateChecksum({&data[ofs], SIZE_BLOCK_USED});
+                LittleEndian::convertFrom<u16>(&data[ofs + 0xFF4], chk);
+            }
         }
     }
 

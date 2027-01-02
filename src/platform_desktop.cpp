@@ -15,6 +15,8 @@ uint32_t platform::address() { return htonl(INADDR_LOOPBACK); }
 std::vector<uint32_t> platform::broadcasts() { return {htonl(INADDR_LOOPBACK), htonl(INADDR_BROADCAST)}; }
 void platform::inBackground(int) {}
 void platform::keepAwake(bool) {}
+bool platform::canRestart() { return true; }
+void platform::startNext(const std::string& f) { printf("Would start %s now\n", f.c_str()); }
 void platform::holdHome(bool) {}
 std::string platform::dataFolder() { return "data/"; }
 bool platform::askText(const std::string&, std::string&, int, bool) { return false; }

@@ -37,6 +37,8 @@ namespace platform
     int songs();
     void inBackground(int worker); // called by a thread: moves it off the processor core that draws
     void keepAwake(bool on); // for a download: no dimming or sleeping by itself, and a faster processor
+    bool canRestart();                      // whether another program can be started as this one ends
+    void startNext(const std::string& nro); // that program, once this one has closed
     void holdHome(bool on); // keeps the HOME button from interrupting a save
     uint32_t buttons(); // pressed since last call; Switch only, the desktop uses the keyboard
     // The console's own keyboard. False when cancelled. The desktop version is handled in main.cpp.

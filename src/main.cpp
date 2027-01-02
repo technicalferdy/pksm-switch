@@ -37,6 +37,7 @@ int main(int argc, char** argv)
             a.loadSettings(); platform::playMusic(a.music); a.saves = platform::listSaves();
             updates::open(argc ? argv[0] : nullptr, VERSION);
             a.offerPictures(); if (a.lookForUpdates) updates::look(); a.tellUpdate = updates::state() == updates::Ready;
+            if (argc > 1 && std::string(argv[1]) == "--updated") a.say("Updated to PKSM-NX " VERSION);
             code = 0;
             if (!shot.empty())
             {

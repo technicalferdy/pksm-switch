@@ -313,7 +313,7 @@ std::unique_ptr<PKX> Session::create(Species sp)
     p->nature(Nature(u8(any(24)))); if (details::where(*p).holderLanguage) p->rawData()[0x20] = p->rawData()[0x21]; // the core only sets one of the two for Sword and Shield
     p->gender(any(1) ? Gender::Female : Gender::Male);
     p->ball(kind == "pa8" ? Ball::LAPoke : Ball::Poke);
-    p->species(sp); setSpecies(*p, sp); firstForm(*p); p->level(50); p->metLevel(50); p->metDate(Date::today());
+    p->species(sp); defaultName(*p, sp); setSpecies(*p, sp); firstForm(*p); p->level(50); p->metLevel(50); p->metDate(Date::today());
     for (Stat t : {Stat::HP, Stat::ATK, Stat::DEF, Stat::SPD, Stat::SPATK, Stat::SPDEF}) p->iv(t, u16(any(31)));
     p->currentFriendship(p->baseFriendship());
     if (kind == "pk9") { auto& q = static_cast<PK9&>(*p); q.teraTypeOriginal(u8(p->type1())); q.teraTypeOverride(19); }
@@ -725,6 +725,11 @@ std::unique_ptr<PKX> Session::convert(const PKX& pk, std::string& e)
         const auto &was = details::where(pk), &now = details::where(*c); auto from = pk.rawData(); auto to = c->rawData(); const std::string k = Bank::kind(pk);
         if (now.height && was.height) { to[now.height] = from[was.height]; to[now.weight] = from[was.weight]; if (now.scale) to[now.scale] = from[was.scale ? was.scale : was.height]; }
         if (now.holderName && details::holder(*c).empty()) to[now.holderFriend] = to[now.holderGender] = to[now.holderIsNow] = 0; // nobody to be friends with
+        if (k == "pa8" && now.height) // Legends: Arceus. Its own Poké Balls are kept too, as Pokémon HOME does
+        {
+            to[now.height] = from[0x50]; to[now.weight] = from[0x51]; if (now.scale) to[now.scale] = from[0x52];
+            if (kind != "pk7") to[0x124] = from[0x137];
+        }
         const auto shown = [](const std::string& x) { return x == "pk8" || x == "pb8" ? 0xE8 : x == "pk9" || x == "pa9" ? 0xD4 : 0; };
         if (const int at = shown(kind)) to[at] = shown(k) ? from[shown(k)] : 0xFF;
         if (kind == "pk9" || kind == "pa9") to[0x11F] = k == "pk9" || k == "pa9" ? from[0x11F] : u8(trueLevel(*c));

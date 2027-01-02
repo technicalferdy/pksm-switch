@@ -95,6 +95,8 @@ void platform::inBackground(int worker)
     svcSetThreadPriority(CUR_THREAD_HANDLE, 0x30);
 }
 void platform::keepAwake(bool on) { appletSetMediaPlaybackState(on); appletSetCpuBoostMode(on ? ApmCpuBoostMode_FastLoad : ApmCpuBoostMode_Normal); }
+bool platform::canRestart() { return envHasNextLoad(); }
+void platform::startNext(const std::string& f) { envSetNextLoad(f.c_str(), ("\"" + f + "\" --updated").c_str()); }
 void platform::holdHome(bool on) { if (on) appletBeginBlockingHomeButton(0); else appletEndBlockingHomeButton(); }
 std::string platform::dataFolder() { return "sdmc:/switch/pksm/"; }
 bool platform::askText(const std::string& title, std::string& text, int maxLength, bool numbers)

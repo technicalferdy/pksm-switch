@@ -55,7 +55,7 @@ struct App
     bool downloading(); void drawDownload(); void stopDownload(); // has the screen to itself
     uint32_t downloadSince = 0; int downloadFrom = 0;
     bool lookForUpdates = true, askedForUpdate = false, tellUpdate = false; std::string skipVersion;
-    void pumpUpdates(); void offerUpdate();
+    void pumpUpdates(); void offerUpdate(); bool canRestart();
     void getPictures();
     void saveSettings();
     void setLanguage(pksm::Language);

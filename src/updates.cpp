@@ -27,7 +27,7 @@ namespace
 {
 std::string PAGE = "https://github.com/technicalferdy/pksm-switch/releases";
 std::atomic<int> now = updates::Idle; std::atomic<bool> quit = false; std::atomic<uint32_t> got = 0;
-SDL_Thread* thread = nullptr; bool awake = false; std::string me, mine, version, hash, problem; uint32_t size = 0; // the thread has these to itself while it runs
+SDL_Thread* thread = nullptr; bool awake = false, again = false; std::string me, mine, version, hash, problem; uint32_t size = 0; // the thread has these to itself while it runs
 std::string part() { return platform::dataFolder() + "update.part"; }
 std::string note() { return platform::dataFolder() + "update.txt"; }
 
@@ -120,13 +120,14 @@ updates::State updates::state() { return State(now.load()); }
 std::string updates::latest() { return now == Looking ? "" : version; }
 std::string updates::trouble() { return now == Failed ? problem : ""; }
 int updates::percent() { return size ? int(uint64_t(got) * 100 / size) : 0; }
+void updates::restartAfter() { again = true; }
 void updates::finish()
 {
     if (now != Ready) return;
     const std::string old = platform::dataFolder() + "previous.nro.bak"; remove(old.c_str());
     if (rename(me.c_str(), old.c_str()) != 0) { crash::step("update: the old version couldn't be moved"); return; }
     if (rename(part().c_str(), me.c_str()) != 0) { crash::step("update: the new version couldn't be moved"); rename(old.c_str(), me.c_str()); return; }
-    remove(note().c_str()); crash::step("update: done");
+    remove(note().c_str()); crash::step("update: done"); if (again) platform::startNext(me);
 }
 #else
 bool updates::possible() { return false; }
@@ -139,5 +140,6 @@ updates::State updates::state() { return Idle; }
 std::string updates::latest() { return ""; }
 std::string updates::trouble() { return ""; }
 int updates::percent() { return 0; }
+void updates::restartAfter() {}
 void updates::finish() {}
 #endif
