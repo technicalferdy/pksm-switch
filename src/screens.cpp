@@ -496,7 +496,7 @@ void App::keep()
     Session::fixMoves(*pk);
     const std::string e = s.edit(pkAt, *pk);
     if (!e.empty()) { message = e; return; }
-    pkChanged = pkNew = false; screen = Storage; loadBoxes(); say("Changed. Choose Save changes when you're ready to write it.");
+    pkChanged = pkNew = false; screen = Storage; s.note.clear(); loadBoxes(); say("Changed. Choose Save changes when you're ready to write it.");
 }
 void App::leaveEditor()
 {
@@ -849,7 +849,7 @@ void App::takeEvent(int i)
     work("Getting it.", [this, i] {
         auto& sv = s.sav(); legality::Trainer t{sv.otName(), u32(sv.SID()) << 16 | sv.TID(), u8(u8(sv.gender())), u8(u8(s.language())), u8(u8(s.create(Species(u16(25)))->version()))}; legality::Answer a; std::unique_ptr<PKX> p;
         const std::string kind = eventsFor, e = legality::event(kind, i, t, checker, a, p); if (!e.empty()) { message = e; return; } if (!p) { message = a.text; return; }
-        // first empty place: the game's boxes, or the bank for Let's Go
+        // first empty place in the game's boxes
         for (int k = s.hasParty() ? 1 : 0; k >= 0; k--) for (int b = 0; b < (k ? s.view->boxes : s.bank.boxes()); b++) for (int q = 0; q < 30; q++) { const Place at{k == 0, b, q}; if (s.canCreate(at).empty()) { const auto r = s.edit(at, *p); if (!r.empty()) { message = r; return; } side = k; box[k] = b; slot = q; loadBoxes(); message = describe(*p).nickname + " is in " + boxName(k, b) + ". " + a.text; return; } }
         message = "There's no empty slot for it.";
     });

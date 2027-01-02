@@ -30,8 +30,10 @@ public:
     std::string locked() const { return editable() ? "" : old() ? "Gen 1 and 2 saves can be looked at and copied from, but not changed." : "This save can only be viewed."; }
     pksm::Sav& sav() { return *view->core(); }
 
-    // The party counts as one more game box, after the real ones. Let's Go keeps its party inside the boxes, so it has none.
-    bool hasParty() const { return editable() && kind != "pb7"; }
+    // The party counts as one more game box, after the real ones. In Let's Go its Pokémon are in the boxes as well.
+    bool hasParty() const { return editable(); }
+    bool inParty(Place) const; // in Let's Go: a Pokémon in a box that is in the party too
+    std::string note; // something worth saying about what just happened
     int partyBox() const { return hasParty() ? view->boxes : -1; }
     int gameBoxes() const { return view->boxes + (hasParty() ? 1 : 0); }
     std::string gameBoxName(int box) const { return box == partyBox() ? "Party" : view->boxName(box); }
@@ -114,7 +116,12 @@ public:
 private:
     std::string check(Place to, const pksm::PKX* pk) const;
     void put(Place, const pksm::PKX* pk);
-    std::string partyLock(Place) const;
+    // Let's Go's one list of Pokémon
+    std::string inRow(bool stays, const std::function<std::string()>& change); // stays: Pokémon are changed where they are
+    std::string rowParty(Place from, Place to, bool convert, bool copies);
+    void rest(const std::vector<uint8_t>& before);
+    int rowCount();
+    bool inside = false, told = false;
     pksm::GameVersion version() const;
     std::string writeChecked(const std::vector<uint8_t>& out, std::string& backup);
     static bool same(SaveView& a, SaveView& b);

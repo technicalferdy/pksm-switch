@@ -18,7 +18,9 @@
 #include "utils/random.hpp"
 #include <algorithm>
 #include <dirent.h>
+#include <map>
 #include <set>
+#include <span>
 #include <tuple>
 #include <cmath>
 #include <cstdio>
@@ -40,7 +42,7 @@ std::string Session::open(const SaveEntry& e)
     bank.load(bankFile(bankName));
     return "";
 }
-void Session::close() { view.reset(); original.clear(); kind.clear(); changed = false; bank.changed = false; }
+void Session::close() { view.reset(); original.clear(); kind.clear(); changed = false; bank.changed = false; told = false; note.clear(); }
 
 std::unique_ptr<PKX> Session::get(Place p) const
 {
@@ -74,10 +76,117 @@ std::string Session::check(Place to, const PKX* pk) const
     if (!exists(pk->species(), 0) && !exists(pk->species(), pk->alternativeForm())) return pk->species().localize(LANG) + " doesn't exist in this game.";
     return "";
 }
-// Let's Go keeps the party inside the boxes and expects no gaps, so its Pokémon can be edited and copied out, not moved.
-std::string Session::partyLock(Place p) const
+
+// ---- Let's Go keeps all its Pokémon in one list of 1,000 without gaps. The party is six numbers of places in that list,
+// with a seventh for the partner. So a change is made first, then those numbers are put right and the gaps closed.
+static constexpr u16 NOBODY = 1001; static constexpr int ROW = 1000, PARTNER = 6, EACH = 260, SPIRIT = 0xAC, MOOD = 0xAD;
+static SavLGPE& row(Sav& s) { return static_cast<SavLGPE&>(s); }
+static std::span<u8> rowAt(Sav& s, int i) { return {&s.rawData()[s.boxOffset(u8(i / 30), u8(i % 30))], size_t(EACH)}; }
+static Place rowPlace(int i) { return {false, i / 30, i % 30}; }
+static bool rowEmpty(std::span<const u8> d) { return Bank::make("pb7", std::vector<u8>(d.begin(), d.end()).data(), EACH)->species() == Species::None; }
+int Session::rowCount() { int n = 0; for (int i = 0; i < ROW; i++) n += !rowEmpty(rowAt(sav(), i)); return n; }
+std::string Session::inRow(bool stays, const std::function<std::string()>& change)
 {
-    return !p.bank && kind == "pb7" ? "Let's Go keeps your party inside the boxes, so moving or releasing Pokémon there isn't supported yet. You can still edit them, or copy them to the bank." : "";
+    if (kind != "pb7") { const bool outer = inside; std::string e; try { e = change(); } catch (...) { inside = outer; throw; } inside = outer; return e; }
+    if (inside) return change();
+    auto& s = row(sav()); const std::span<u8> all{&s.rawData()[0], s.getLength()}; const std::vector<u8> before(all.begin(), all.end()); const Bank bankBefore = bank; const bool changedBefore = changed;
+    const auto was = [&](int i) { return std::span<const u8>(before).subspan(s.boxOffset(u8(i / 30), u8(i % 30)), EACH); };
+    const auto undo = [&](std::string e) { std::ranges::copy(before, all.begin()); bank = bankBefore; changed = changedBefore; return e; };
+    inside = true; std::string e; try { e = change(); } catch (...) { inside = false; undo(""); throw; }
+    inside = false; if (!e.empty()) return undo(e);
+    // Where did the party and the partner go?
+    std::vector<u8> same(ROW), used(ROW); for (int i = 0; i < ROW; i++) same[i] = std::ranges::equal(was(i), rowAt(s, i));
+    std::map<int, int> moved; const int partyBefore = s.partyCount(); const u16 partner = s.partyBoxSlot(PARTNER); std::set<int> left;
+    for (u8 k = 0; k <= PARTNER; k++)
+    {
+        const int i = s.partyBoxSlot(k); if (i >= ROW || same[i]) continue;
+        if (!moved.count(i))
+        {
+            int to = NOBODY; const bool taken = !rowEmpty(rowAt(s, i));
+            if (stays && taken) to = i; // edited where it is
+            else for (int j = 0; j < ROW && to == NOBODY; j++) if (!same[j] && !used[j] && std::ranges::equal(was(i), rowAt(s, j))) { to = j; used[j] = 1; }
+            if (to == NOBODY && i == partner) return undo("Your partner has to stay in the game. Copy it to the bank instead.");
+            if (to == NOBODY && taken) to = i; // it changed places with one from the bank, which joins the party instead
+            moved[i] = to;
+        }
+        s.partyBoxSlot(k, u16(moved[i]));
+    }
+    s.fixParty(); if (partyBefore && !s.partyCount()) return undo("You need at least one Pokémon in your party.");
+    // Close the gaps.
+    int n = 0; bool gaps = false;
+    for (int i = 0; i < ROW; i++)
+    {
+        if (rowEmpty(rowAt(s, i))) continue;
+        if (i != n) { auto a = rowAt(s, i), b = rowAt(s, n); std::swap_ranges(a.begin(), a.end(), b.begin()); gaps = true; for (u8 k = 0; k <= PARTNER; k++) if (s.partyBoxSlot(k) == i) s.partyBoxSlot(k, u16(n)); }
+        n++;
+    }
+    s.boxedPkm(u16(n)); rest(before);
+    if (gaps && !told) { told = true; note = "Let's Go has no gaps between Pokémon, so they close up"; }
+    return "";
+}
+// Spirit and mood only change in the party. Everyone else has them at 100, except the partner.
+void Session::rest(const std::vector<u8>& before)
+{
+    auto& s = row(sav());
+    for (int i = 0; i < ROW; i++)
+    {
+        auto d = rowAt(s, i); const size_t at = s.boxOffset(u8(i / 30), u8(i % 30)); bool party = false, was = false;
+        for (u8 k = 0; k <= PARTNER; k++) { party |= s.partyBoxSlot(k) == i; u16 o; std::memcpy(&o, &before[0x5A00 + k * 2], 2); was |= o < ROW && std::equal(d.begin(), d.end(), before.begin() + s.boxOffset(u8(o / 30), u8(o % 30))); }
+        if (party || (!was && std::equal(d.begin(), d.end(), before.begin() + at))) continue;
+        auto p = get(rowPlace(i)); if (!p) continue;
+        const int sp = int(p->species()), form = p->alternativeForm(); auto r = p->rawData();
+        if ((sp == 25 && form == 8) || (sp == 133 && form == 1) || (r[SPIRIT] == 100 && r[MOOD] == 100)) continue;
+        r[SPIRIT] = r[MOOD] = 100; finish(*p); s.pkm(*p, u8(i / 30), u8(i % 30), false);
+    }
+}
+bool Session::inParty(Place p) const
+{
+    if (p.bank || kind != "pb7" || p.box == partyBox()) return false;
+    auto& s = static_cast<const SavLGPE&>(*view->core()); for (u8 k = 0; k < 6; k++) if (s.partyBoxSlot(k) == p.box * 30 + p.slot) return true;
+    return false;
+}
+// Anything between the party and somewhere else.
+std::string Session::rowParty(Place a, Place b, bool conv, bool copies)
+{
+    auto& s = row(sav()); const int n = s.partyCount(); const auto isParty = [&](Place p) { return !p.bank && p.box == partyBox(); };
+    if (!get(a)) return "There's nothing in that slot.";
+    if (isParty(b) && b.slot >= 6) return "A party only has six places.";
+    const int from = isParty(a) ? s.partyBoxSlot(u8(a.slot)) : a.bank ? -1 : a.box * 30 + a.slot; const bool taken = bool(get(b));
+    const auto inParty = [&](int i) { for (int k = 0; k < n; k++) if (s.partyBoxSlot(u8(k)) == i) return k; return -1; };
+    const auto isPartner = [&](int k) { return s.partyBoxSlot(u8(k)) == s.partyBoxSlot(PARTNER); };
+    static const char* STAY = "Your partner has to stay in your party.";
+    if (copies && taken) return "Pick an empty slot for the copy.";
+    if (isParty(b) && (copies || a.bank)) // a new one for the list
+    {
+        if (taken) return move(a, rowPlace(s.partyBoxSlot(u8(b.slot))), conv);
+        const int to = rowCount(); if (to >= ROW) return "Your boxes are full.";
+        return inRow(false, [&] { const std::string e = copies ? copy(a.bank ? a : rowPlace(from), rowPlace(to), conv) : move(a, rowPlace(to), conv); if (e.empty()) s.partyBoxSlot(u8(n), u16(to)); return e; });
+    }
+    if (b.bank) return move(rowPlace(from), b, conv);
+    if (!isParty(b) && copies) return copy(rowPlace(from), b, conv);
+    return inRow(false, [&]() -> std::string {
+        if (isParty(a) && isParty(b)) // a new order
+        {
+            const u16 x = s.partyBoxSlot(u8(a.slot));
+            if (taken) { s.partyBoxSlot(u8(a.slot), s.partyBoxSlot(u8(b.slot))); s.partyBoxSlot(u8(b.slot), x); }
+            else { for (int k = a.slot; k + 1 < n; k++) s.partyBoxSlot(u8(k), s.partyBoxSlot(u8(k + 1))); s.partyBoxSlot(u8(n - 1), x); }
+        }
+        else if (isParty(b)) // joins the party, and stays in its box
+        {
+            if (inParty(from) >= 0) return "That Pokémon is already in your party.";
+            if (taken && isPartner(b.slot)) return STAY;
+            s.partyBoxSlot(u8(taken ? b.slot : n), u16(from));
+        }
+        else // leaves the party, and stays in its box
+        {
+            const int to = b.box * 30 + b.slot, k = taken ? inParty(to) : -1;
+            if (k >= 0 && k != a.slot) { s.partyBoxSlot(u8(k), u16(from)); s.partyBoxSlot(u8(a.slot), u16(to)); changed = true; return ""; }
+            if (isPartner(a.slot)) return STAY;
+            if (taken && to != from) s.partyBoxSlot(u8(a.slot), u16(to));
+            else { if (n < 2) return "You need at least one Pokémon in your party."; for (int j = a.slot; j + 1 < n; j++) s.partyBoxSlot(u8(j), s.partyBoxSlot(u8(j + 1))); s.partyBoxSlot(u8(n - 1), NOBODY); note = "Out of your party. It's still in its box"; }
+        }
+        changed = true; return "";
+    });
 }
 // A Pokémon coming in from outside counts as traded, the way the games do it, unless it is this save's own.
 void Session::arrive(PKX& pk)
@@ -110,44 +219,53 @@ void Session::partyPut(int slot, const PKX* pk)
 std::string Session::move(Place a, Place b, bool conv)
 {
     if (a == b) return "";
+    if (kind == "pb7" && ((!a.bank && a.box == partyBox()) || (!b.bank && b.box == partyBox()))) return rowParty(a, b, conv, false);
+    if (!inside && !(a.bank && b.bank)) return inRow(false, [&] { inside = true; return move(a, b, conv); });
     auto x = get(a), y = get(b); if (!x) return "There's nothing in that slot.";
     if (!a.bank && a.box == partyBox() && !y && (b.bank || b.box != partyBox()) && sav().partyCount() < 2) return "You need at least one Pokémon in your party.";
     if (!a.bank && a.box == partyBox() && !b.bank && b.box == partyBox() && !y) return ""; // a gap at the end isn't a place
     if (conv && !b.bank) { std::string e; auto c = convert(*x, e); if (!c) return e; x = std::move(c); }
-    for (auto& e : {partyLock(a), partyLock(b), check(b, x.get()), check(a, y.get())}) if (!e.empty()) return e;
+    for (auto& e : {check(b, x.get()), check(a, y.get())}) if (!e.empty()) return e;
     if (a.bank && !b.bank) arrive(*x);
     if (y && b.bank && !a.bank) arrive(*y);
     put(b, x.get()); put(a, y.get()); return "";
 }
 std::string Session::copy(Place a, Place b, bool conv)
 {
+    if (kind == "pb7" && ((!a.bank && a.box == partyBox() && !b.bank) || (!b.bank && b.box == partyBox()))) return rowParty(a, b, conv, true);
+    if (!inside && !b.bank) return inRow(false, [&] { inside = true; return copy(a, b, conv); });
     auto x = get(a); if (!x) return "There's nothing in that slot.";
     if (get(b)) return "Pick an empty slot for the copy.";
     if (conv && !b.bank) { std::string e; auto c = convert(*x, e); if (!c) return e; x = std::move(c); }
-    for (auto& e : {partyLock(b), check(b, x.get())}) if (!e.empty()) return e;
+    for (auto& e : {check(b, x.get())}) if (!e.empty()) return e;
     if (a.bank && !b.bank) arrive(*x);
     put(b, x.get()); return "";
 }
 std::string Session::release(Place p)
 {
-    for (auto& e : {partyLock(p), check(p, nullptr)}) if (!e.empty()) return e;
+    if (kind == "pb7" && !p.bank && p.box == partyBox()) { if (!get(p)) return "There's nothing in that slot."; p = rowPlace(row(sav()).partyBoxSlot(u8(p.slot))); }
+    if (!inside && !p.bank) return inRow(false, [&] { inside = true; return release(p); });
+    if (auto e = check(p, nullptr); !e.empty()) return e;
     if (!p.bank && p.box == partyBox() && sav().partyCount() < 2) return "You need at least one Pokémon in your party.";
     put(p, nullptr); return "";
 }
 std::string Session::clearBox(bool inBank, int box)
 {
     if (!inBank && box == partyBox()) return "The party can't be emptied.";
-    for (auto& e : {partyLock({inBank, box, 0}), check({inBank, box, 0}, nullptr)}) if (!e.empty()) return e;
-    for (int i = 0; i < 30; i++) if (check({inBank, box, i}, nullptr).empty() && get({inBank, box, i})) put({inBank, box, i}, nullptr);
+    if (!inside && !inBank) return inRow(false, [&] { inside = true; return clearBox(inBank, box); });
+    if (auto e = check({inBank, box, 0}, nullptr); !e.empty()) return e;
+    const auto keep = [&](int i) { if (inBank || kind != "pb7") return false; for (u8 k = 0; k <= PARTNER; k++) if (row(sav()).partyBoxSlot(k) == box * 30 + i) { note = "Your party stayed"; return true; } return false; };
+    for (int i = 0; i < 30; i++) if (!keep(i) && check({inBank, box, i}, nullptr).empty() && get({inBank, box, i})) put({inBank, box, i}, nullptr);
     return "";
 }
 std::string Session::swapBoxes(int bankBox, int gameBox)
 {
     if (gameBox == partyBox()) return "The party can't be swapped with a whole box.";
+    if (!inside) return inRow(false, [&] { inside = true; return swapBoxes(bankBox, gameBox); });
     for (int i = 0; i < 30; i++)
     {
         auto x = get({true, bankBox, i}), y = get({false, gameBox, i});
-        for (auto& e : {partyLock({false, gameBox, i}), check({true, bankBox, i}, y.get()), check({false, gameBox, i}, x.get())}) if (!e.empty()) return e;
+        for (auto& e : {check({true, bankBox, i}, y.get()), check({false, gameBox, i}, x.get())}) if (!e.empty()) return e;
     }
     for (int i = 0; i < 30; i++)
     {
@@ -158,6 +276,13 @@ std::string Session::swapBoxes(int bankBox, int gameBox)
 }
 std::string Session::edit(Place p, PKX& pk)
 {
+    if (kind == "pb7" && !p.bank && p.box == partyBox())
+    {
+        auto& s = row(sav()); const int n = s.partyCount(); if (p.slot < n) return edit(rowPlace(s.partyBoxSlot(u8(p.slot))), pk);
+        const int to = rowCount(); if (to >= ROW) return "Your boxes are full.";
+        return inRow(true, [&] { const std::string e = edit(rowPlace(to), pk); if (e.empty()) s.partyBoxSlot(u8(n), u16(to)); return e; });
+    }
+    if (!inside && !p.bank) return inRow(true, [&] { inside = true; return edit(p, pk); });
     if (auto e = check(p, &pk); !e.empty()) return e;
     finish(pk); put(p, &pk); return "";
 }
@@ -165,7 +290,6 @@ std::string Session::canCreate(Place p) const
 {
     if (!editable()) return "This save can only be viewed for now, so PKSM can't make a new Pokémon for it.";
     if (get(p)) return "There's already a Pokémon in that slot.";
-    if (!p.bank && kind == "pb7") return "Let's Go keeps your party inside the boxes, so adding Pokémon there isn't supported yet.";
     return check(p, nullptr);
 }
 GameVersion Session::version() const
@@ -544,6 +668,8 @@ std::string Session::renameBank(const std::string& to)
 // ---- moving several, sorting and converting
 std::string Session::moveGroup(const std::vector<Place>& from, const std::vector<Place>& to, bool copies)
 {
+    const auto game = [](const std::vector<Place>& v) { return std::any_of(v.begin(), v.end(), [](Place p) { return !p.bank; }); };
+    if (!inside && (game(from) || game(to))) return inRow(false, [&] { inside = true; return moveGroup(from, to, copies); });
     std::vector<std::unique_ptr<PKX>> a, b; const auto in = [](const std::vector<Place>& v, Place p) { return std::find(v.begin(), v.end(), p) != v.end(); };
     for (size_t i = 0; i < from.size(); i++)
     {
@@ -551,7 +677,7 @@ std::string Session::moveGroup(const std::vector<Place>& from, const std::vector
         if (to[i].box == partyBox() && !to[i].bank) return "Party Pokémon have to be moved one at a time.";
         a.push_back(get(from[i])); b.push_back(get(to[i]));
         if (copies && a[i] && b[i]) return "There isn't room for the copies there.";
-        for (auto& e : {copies ? std::string() : partyLock(from[i]), partyLock(to[i]), check(to[i], a[i].get()), copies ? std::string() : check(from[i], b[i].get())}) if (!e.empty()) return e;
+        for (auto& e : {check(to[i], a[i].get()), copies ? std::string() : check(from[i], b[i].get())}) if (!e.empty()) return e;
     }
     for (size_t i = 0; i < from.size(); i++) { if (a[i] && from[i].bank && !to[i].bank) arrive(*a[i]); if (b[i] && to[i].bank && !from[i].bank) arrive(*b[i]); }
     if (copies) { for (size_t i = 0; i < from.size(); i++) if (a[i]) put(to[i], a[i].get()); return ""; }
@@ -612,7 +738,7 @@ std::string Session::sort(bool inBank, int box, int by, bool down)
 {
     if (!inBank && box == partyBox()) return "The party can't be sorted.";
     if (auto e = check({inBank, std::max(0, box), 0}, nullptr); !e.empty()) return e;
-    if (auto e = partyLock({inBank, 0, 0}); !e.empty()) return e;
+    if (!inside && !inBank) return inRow(false, [&] { inside = true; return sort(inBank, box, by, down); });
     struct Key { std::string text; long number; std::unique_ptr<PKX> pk; }; std::vector<Key> v; std::vector<Place> places;
     static const Stat o[] = {Stat::HP, Stat::ATK, Stat::DEF, Stat::SPATK, Stat::SPDEF, Stat::SPD};
     const int first = box < 0 ? 0 : box, last = box < 0 ? (inBank ? bank.boxes() : view->boxes) - 1 : box;
@@ -657,7 +783,7 @@ std::string Session::giveTMs(int& n)
 }
 std::string Session::livingDex(int& n)
 {
-    n = 0; if (kind == "pb7") return partyLock({false, 0, 0});
+    n = 0; if (!inside) return inRow(true, [&] { inside = true; return livingDex(n); });
     std::set<int> have; std::vector<Place> room; for (int b = 0; b < view->boxes; b++) for (int i = 0; i < 30; i++) { const Place p{false, b, i}; if (!check(p, nullptr).empty()) continue; if (auto k = get(p)) have.insert(int(k->species())); else room.push_back(p); }
     std::vector<Species> need; for (auto sp : species()) if (sp != Species::None && !have.count(int(sp))) need.push_back(sp);
     std::sort(need.begin(), need.end(), [](auto a, auto b) { return int(a) < int(b); });
@@ -692,7 +818,8 @@ std::string Session::importFiles(int& added, int& skipped)
 }
 int Session::batch(bool inBank, int box, const std::function<void(PKX&)>& f)
 {
-    int n = 0; const int first = box < 0 ? 0 : box, last = box < 0 ? (inBank ? bank.boxes() : view->boxes) - 1 : box;
+    int n = 0; if (!inside && !inBank) { inRow(true, [&] { inside = true; n = batch(inBank, box, f); return std::string(); }); return n; }
+    const int first = box < 0 ? 0 : box, last = box < 0 ? (inBank ? bank.boxes() : view->boxes) - 1 : box;
     for (int b = first; b <= last; b++) for (int i = 0; i < 30; i++)
     {
         const Place p{inBank, b, i}; auto k = get(p); if (!k || !sameGame(*k) || k->egg()) continue;

@@ -1,6 +1,6 @@
 // The app: shared drawing, the save picker, the menu and storage. The other screens are in screens.cpp. GPLv3, like PKSM.
 #pragma once
-#define VERSION "0.12.1"
+#define VERSION "0.13.0"
 #include "gfx.hpp"
 #include "legality.hpp"
 #include "session.hpp"
@@ -103,7 +103,7 @@ struct App
         } }
     void turn(int k, int d) { box[k] = (box[k] + d + boxes(k)) % boxes(k); loadBoxes(); }
     std::string blocked() const { return side && !s.view->core() ? s.locked() : ""; }
-    void show(const std::string& e) { if (!e.empty()) message = e; loadBoxes(); }
+    void show(const std::string& e) { if (!e.empty()) message = e; else if (!s.note.empty()) say(s.note); s.note.clear(); loadBoxes(); }
     void pressSlot();
     void startCopy();
     void actions();
@@ -463,7 +463,7 @@ struct App
             const bool taken = std::find(group.begin(), group.end(), Place{k == 0, box[k], i}) != group.end();
             if (inBlock(k, i)) g.round(r, 8, hex(0x8fecfb, 190)); else if (taken) g.round(r, 8, hex(0xf3c243, 170));
             if (k && box[1] == s.partyBox() && i >= 6) continue;
-            if (!mons[k][i].empty && !((lifted || taken) && !copying)) { token(mons[k][i], r.x + 38, r.y + 36, 54); if (faint[k][i]) g.round(r, 8, hex(0xa9e2a3, 205)); }
+            if (!mons[k][i].empty && !((lifted || taken) && !copying)) { token(mons[k][i], r.x + 38, r.y + 36, 54); if (faint[k][i]) g.round(r, 8, hex(0xa9e2a3, 205)); if (k && s.inParty({false, box[1], i})) { g.round({r.x + 50, r.y + 4, 22, 22}, 11, MAROON); g.text("P", r.x + 61, r.y + 15, 14, WHITE, Center, true); } }
             hit(r, [this, k, i] { if (corner && side != k) return; if (corner || !group.empty()) { side = k; slot = i; press(BtnA); return; } if (side == k && slot == i) pressSlot(); else { side = k; slot = i; if (held) pressSlot(); } });
         }
         if (!s.bank.usable()) { g.rect({32, 152, 456, 360}, hex(0xf3fdef, 230)); g.text("The bank file is damaged", 260, 320, 20, BLACK, Center, true); g.text("PKSM has left it untouched", 260, 350, 17, BLACK, Center); }

@@ -14,7 +14,7 @@ A Pokémon save manager for the Nintendo Switch, and a port in progress of [PKSM
 
 Keep a backup from a save manager such as JKSV too. Going online with edited Pokémon can get a console banned.
 
-## What works (0.12)
+## What works (0.13)
 
 - Getting the Pokémon pictures, and new versions of itself, over Wi-Fi
 - Finding saves for every user on the console, and saves from older games copied to `/switch/pksm/saves`
@@ -42,7 +42,8 @@ Writing has worked on a console with real Violet and Shining Pearl saves. Every 
 | --- | --- |
 | Scarlet, Violet | A real Violet save, read and written on a Switch |
 | Brilliant Diamond, Shining Pearl | A real Shining Pearl save, read and written on a Switch. A real Brilliant Diamond save on a computer, where thousands of random edits come out the same as in PKHeX |
-| FireRed, LeafGreen, Sword, Shield, Legends: Arceus, Legends: Z-A, Let's Go | Made-up saves |
+| FireRed, LeafGreen, Sword, Shield, Legends: Arceus, Legends: Z-A | Made-up saves |
+| Let's Go, Pikachu! and Eevee! | A real Eevee save on a computer. After 10,000 random moves no Pokémon is lost, and PKHeX finds nothing to tidy. Not yet written on a Switch |
 | Older saves as files: Black, Black 2, X, Omega Ruby, Sun, Ultra Sun | Made-up saves |
 | Other Gen 3, 4, 5, 6 and 7 saves as files | Not tested |
 | Gen 1 and 2 | Made-up saves, looking only |
@@ -50,7 +51,7 @@ Writing has worked on a console with real Violet and Shining Pearl saves. Every 
 Limits for now:
 
 - Gen 1 and 2 saves can be viewed and copied from.
-- Let's Go Pokémon can be edited and copied to the bank, but not moved, because that game keeps the party inside the boxes.
+- Let's Go keeps its Pokémon in one list without gaps, so they close up after a move. Party members also show in their box, with a P. Your partner can't leave your party or the game.
 - A converted Pokémon has no Pokémon HOME record, so PKHeX may not call it legal.
 - Legends: Arceus can't exchange Pokémon with Brilliant Diamond and Shining Pearl yet.
 - Eggs can be checked but not fixed.

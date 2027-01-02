@@ -58,7 +58,7 @@ static void run(const char* file, const char* name, bool moves)
         auto one = s.mon({false, 1, 3}).nickname; CHECK(s.swapBoxes(5, 1) == ""); CHECK(s.mon({true, 5, 3}).nickname == one && s.mon({false, 1, 3}).empty); CHECK(s.swapBoxes(5, 1) == ""); CHECK(s.mon({false, 1, 3}).nickname == one);
         CHECK(s.clearBox(false, 2) == ""); CHECK(s.mon({false, 2, 0}).empty);
     }
-    else { CHECK(s.move(g1, k1) != ""); CHECK(s.release(g1) != ""); CHECK(!s.mon(g1).empty); }
+    else { CHECK(s.move(g1, k1) == ""); CHECK(s.mon(k1).nickname == name1); CHECK(s.release(k1) == ""); } // tests/lets_go_moves.cpp goes into the rest
     { // a new Pokémon belongs to the save's trainer
         const Place spot{true, 9, 9}; CHECK(s.canCreate(spot) == ""); CHECK(s.canCreate(g0) != ""); auto n = s.create(pksm::Species(u16(25)));
         CHECK(n->TID() == s.sav().TID() && n->SID() == s.sav().SID() && n->otName() == s.sav().otName() && n->otGender() == s.sav().gender() && !n->shiny() && n->level() == 50 && n->species() == pksm::Species(u16(25)));
