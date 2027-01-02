@@ -48,7 +48,11 @@ public static (int, string) Check(string kind, byte[] d)
         var la = new LegalityAnalysis(pk);
         var name = GameInfo.GetStrings("en").Species[pk.Species];
         if (d.Length > 0 && pk.Species != 0) Console.WriteLine($"{DateTime.Now:HH:mm:ss}  {name}, level {pk.CurrentLevel}: {Word(la.Valid ? 0 : 1)}");
-        return (la.Valid ? 0 : 1, la.Report("en").ReplaceLineEndings("\n"));
+        var text = la.Report("en").ReplaceLineEndings("\n");
+        bool Flagged(string n) => WordFilter.IsFiltered(n, pk.Context, out _, out _);
+        if (Flagged(pk.OriginalTrainerName)) text += "\nNote: a word filter flags the trainer's name. That doesn't count here, but online play may be stricter.";
+        if (pk.IsNicknamed && Flagged(pk.Nickname)) text += "\nNote: a word filter flags the nickname. That doesn't count here, but online play may be stricter.";
+        return (la.Valid ? 0 : 1, text);
     }
     catch (Exception e) { return (2, "The checker couldn't read this Pokémon. " + e.Message); }
 }

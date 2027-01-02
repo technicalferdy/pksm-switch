@@ -695,6 +695,8 @@ std::unique_ptr<PKX> Session::convert(const PKX& pk, std::string& e)
     auto& s = sav(); if (sameGame(pk)) return pk.clone();
     e = std::string("There's no way to bring a Pokémon from ") + gameOf(Bank::kind(pk)) + " into this game.";
     if (pk.egg()) { e = "Eggs can't be converted."; return nullptr; }
+    // Ask this first: the core looks up the new game's numbers for it, and there are none for one that isn't in the game
+    if (pk.generation() > Generation::TWO && !s.availableSpecies().count(pk.species())) { e = pk.species().localize(LANG) + " doesn't exist in this game."; return nullptr; }
     std::unique_ptr<PKX> c; try { c = s.transfer(pk); } catch (const std::exception&) { return nullptr; }
     if (c && kind == "pb8" && Bank::kind(*c) == "pk8") c = PB8::from(static_cast<const PK8&>(*c));
     if (!c || Bank::kind(*c) != kind) return nullptr;

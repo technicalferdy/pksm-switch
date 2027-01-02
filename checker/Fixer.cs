@@ -9,6 +9,9 @@ static class Fixer
 {
     public static void Setup()
     {
+        // The word filter also flags harmless names, as it looks inside words. A name that is already in someone's game
+        // isn't a reason to call a Pokémon illegal, or to rebuild it. Engine.Check mentions it instead.
+        ParseSettings.Settings.WordFilter.CheckWordFilter = false;
         Legalizer.EnableEasterEggs = false; // otherwise it answers a failure with a joke Pokémon
         APILegality.EnableDevMode = true;   // both are built from matching source here, so there is no version to compare
         APILegality.SetAllLegalRibbons = false; APILegality.UseMarkings = false; APILegality.SetMatchingBalls = false; APILegality.ForceLevel100for50 = false;
